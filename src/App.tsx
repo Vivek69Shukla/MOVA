@@ -582,25 +582,6 @@ function Shelf({ title, movies, open, seeAll, onMissing }: { title: string; movi
 }
 
 type Sheet = { title: string; text?: string; movie?: Movie; video?: string; rating?: string }
-type Collection = { title: string; movies: Movie[]; catalog?: CatalogSection }
-type MovaRoute = { depth: number; tab: Tab; collection?: Collection; assistant?: boolean; movieId?: string; hash?: string; sheet?: Sheet }
-const homeRoute: MovaRoute = { depth: 0, tab: 'home' }
-const activeRoute = (history: History) => (history.state as { movaRoute?: MovaRoute } | null)?.movaRoute
-function startMovaHistory(history: History, hash: string) {
-  const savedRoute = activeRoute(history)
-  if (savedRoute && (savedRoute.hash ?? '') === hash) return savedRoute
-  const movieId = new URLSearchParams(hash.slice(1)).get('movie')
-  if (!movieId) {
-    history.replaceState({ ...history.state, movaRoute: homeRoute }, '')
-    return homeRoute
-  }
-  // A shared movie link still needs a Home entry behind it for Back.
-  history.replaceState({ ...history.state, movaRoute: homeRoute }, '', '#')
-  const detail: MovaRoute = { ...homeRoute, depth: 1, movieId, hash }
-  history.pushState({ movaRoute: detail }, '', hash)
-  return detail
-}
-
 function Dialog({ sheet, close, children }: { sheet: Sheet | null; close: () => void; children?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -608,7 +589,7 @@ function Dialog({ sheet, close, children }: { sheet: Sheet | null; close: () => 
     if (sheet && element && !element.open) element.showModal()
     if (!sheet && element?.open) element.close()
   }, [sheet])
-  return <dialog ref={dialog} aria-labelledby="dialog-title" onCancel={event => { event.preventDefault(); close() }} onClick={event => { if (event.target === event.currentTarget) close() }}
+  return <dialog ref={dialog} aria-labelledby="dialog-title" onCancel={close} onClick={event => { if (event.target === event.currentTarget) close() }}
     className="m-auto max-h-[90dvh] w-[calc(100%-32px)] max-w-xl rounded-2xl bg-white text-ink backdrop:bg-black/55 dark:border dark:border-edge dark:bg-panel">
     {sheet && <div className="animate-dissolve space-y-4 p-6">
       <header className="flex items-center justify-between gap-2">
@@ -1112,11 +1093,13 @@ export default function App() {
     try { return window.localStorage.getItem('mova-theme') !== 'light' }
     catch { return true }
   })
-  const [route, setRoute] = useState(homeRoute)
-  const routeRef = useRef(route)
-  const { tab, collection, assistant: assistantOpen, sheet } = route
+  const [tab, setTab] = useState<Tab>('home')
+  const [movie, setMovie] = useState<Movie | null>(null)
+  const [sheet, setSheet] = useState<Sheet | null>(null)
+  const [collection, setCollection] = useState<{ title: string; movies: Movie[]; catalog?: CatalogSection } | null>(null)
   const [clues, setClues] = useState<string[]>([])
   const [query, setQuery] = useState('')
+  const [assistantOpen, setAssistantOpen] = useState(false)
   const [assistantHistory, setAssistantHistory] = useState<SearchHistory[]>([])
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchPointerFocus, setSearchPointerFocus] = useState(false)
@@ -1179,48 +1162,30 @@ export default function App() {
     return () => { controller.abort(); pending.current?.abort(); pending.current = null }
   }, [])
 
-  const movie = route.movieId ? [...catalogMovies, ...live].find(item => item.id === route.movieId) ??
-    (linkedMovie?.id === route.movieId ? linkedMovie : undefined) : undefined
-  const detailOpen = !!route.movieId
-  const focusPage = () => requestAnimationFrame(() => { window.scrollTo(0, 0); main.current?.focus({ preventScroll: true }) })
-  useEffect(() => { routeRef.current = route }, [route])
   useEffect(() => {
-    setRoute(startMovaHistory(window.history, window.location.hash))
-    const restore = (event: PopStateEvent) => {
-      const next = (event.state as { movaRoute?: MovaRoute } | null)?.movaRoute ?? homeRoute
-      if (!routeRef.current.sheet && !next.sheet) requestAnimationFrame(() => main.current?.focus({ preventScroll: true }))
-      setRoute(next)
-      setSearchOpen(false)
+    const readHash = () => {
+      const id = new URLSearchParams(window.location.hash.slice(1)).get('movie')
+      setMovie(id ? [...catalogMovies, ...live].find(item => item.id === id) ?? (linkedMovie?.id === id ? linkedMovie : null) : null)
     }
-    window.addEventListener('popstate', restore)
-    return () => window.removeEventListener('popstate', restore)
-  }, [])
+    readHash()
+    window.addEventListener('hashchange', readHash)
+    return () => window.removeEventListener('hashchange', readHash)
+  }, [live, linkedMovie])
 
-  function pushRoute(next: Omit<MovaRoute, 'depth'>, moveFocus = true) {
-    const depth = (activeRoute(window.history)?.depth ?? route.depth) + 1
-    const entry: MovaRoute = { ...next, depth }
-    window.history.pushState({ movaRoute: entry }, '', entry.hash || window.location.pathname + window.location.search)
-    setRoute(entry)
-    setSearchOpen(false)
-    if (moveFocus) focusPage()
-  }
-  function back() { if ((activeRoute(window.history)?.depth ?? 0) > 0) window.history.back() }
-  function showSheet(sheet: Sheet) { pushRoute({ ...route, sheet }, false) }
+  const focusPage = () => requestAnimationFrame(() => { window.scrollTo(0, 0); main.current?.focus({ preventScroll: true }) })
+  const clearHash = () => { if (window.location.hash.startsWith('#movie=')) history.replaceState(null, '', window.location.pathname + window.location.search) }
   function open(item: Movie) {
-    if (route.movieId !== item.id) pushRoute({ ...route, movieId: item.id, hash: movieHash(item), sheet: undefined })
+    const hash = movieHash(item)
+    if (window.location.hash !== hash) history.pushState({ movaDetail: true }, '', hash)
+    setMovie(item); setSheet(null); focusPage()
   }
-  function go(target: Tab) {
-    if (target === 'home') {
-      const depth = activeRoute(window.history)?.depth ?? 0
-      if (depth > 0) window.history.go(-depth)
-      else focusPage()
-    } else if (tab !== target || collection || detailOpen || assistantOpen) {
-      pushRoute({ tab: target })
-    } else {
-      setSearchOpen(false)
-      focusPage()
-    }
+  function backFromMovie() {
+    setSheet(null)
+    if (history.state?.movaDetail) history.back()
+    else { clearHash(); setMovie(null) }
+    focusPage()
   }
+  function go(target: Tab) { clearHash(); setMovie(null); setCollection(null); setTab(target); setSearchOpen(false); setAssistantOpen(false); focusPage() }
   function explore() {
     setClues([])
     setQuery('')
@@ -1263,11 +1228,12 @@ export default function App() {
     tagInput.current?.focus({ preventScroll: true })
     setSearchOpen(false)
   }
-  function launchAssistant() { pushRoute({ tab, assistant: true }) }
+  function launchAssistant() { setSearchOpen(false); setAssistantOpen(true); focusPage() }
+  function closeAssistant() { setAssistantOpen(false); focusPage() }
   function rememberAssistantSearch(prompt: string) {
     setAssistantHistory(previous => [{ label: normalize(prompt) === normalize(exampleQuery) ? exampleHistory.label : prompt, prompt }, ...previous.filter(item => normalize(item.prompt) !== normalize(prompt))].slice(0, 5))
   }
-  const see = (title: string, movies: Movie[]) => pushRoute({ tab, collection: { title, movies } })
+  const see = (title: string, movies: Movie[]) => { setCollection({ title, movies }); focusPage() }
   const save = (item: Movie) => setSaved(previous => previous.some(entry => entry.id === item.id) ? previous.filter(entry => entry.id !== item.id) : [...previous, item])
   const download = (item: Movie) => {
     const link = document.createElement('a')
@@ -1276,7 +1242,7 @@ export default function App() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     setDownloads(previous => previous.some(entry => entry.id === item.id) ? previous : [...previous, item])
     setNotice(`Movie details downloaded for ${item.title}.`)
-    showSheet({ title: 'Movie details downloaded', text: 'The JSON file contains the movie details only. This prototype does not download video.' })
+    setSheet({ title: 'Movie details downloaded', text: 'The JSON file contains the movie details only. This prototype does not download video.' })
   }
   const liveControls = loading || apiError || (hasMore && exploreMovies.length < catalogTarget) ? <div className="space-y-2">
     {loading && <CatalogLoading count={exploreMovies.length} />}
@@ -1292,17 +1258,13 @@ export default function App() {
 
   const themeControl = <ThemeToggle dark={dark} toggle={() => setDark(value => !value)} />
   return <div data-theme={dark ? 'dark' : 'light'} className="min-h-dvh bg-white text-ink dark:bg-cinema">
-    {splash && <SplashScreen />}<div inert={splash} className={`min-h-dvh ${detailOpen || assistantOpen ? '' : 'pb-[calc(90px+env(safe-area-inset-bottom))]'}`}>
+    {splash && <SplashScreen />}<div inert={splash} className={`min-h-dvh ${movie || assistantOpen ? '' : 'pb-[calc(90px+env(safe-area-inset-bottom))]'}`}>
     <main ref={main} tabIndex={-1} className="outline-none">
-      {assistantOpen && <div hidden={detailOpen}><MovieAssistant movies={exploreMovies} historyItems={assistantHistory} onSearch={rememberAssistantSearch} close={back} open={open} onMissing={removeMissingArtwork} initialDraft={query} /></div>}
-      {movie ? <Detail key={movie.id} movie={movie} back={back} open={open} saved={saved.some(item => item.id === movie.id)} toggleSave={() => save(movie)} download={() => download(movie)} show={showSheet} suggestions={matching} /> :
-        detailOpen ? <section className={`${pageWidth} space-y-4 pt-10`}>
-          <button onClick={back} className="min-h-11 rounded font-semi font-semibold text-mova dark:text-signal">← Back</button>
-          {loading ? <CatalogLoading count={0} compact /> : <p role="status" className="text-copy">This movie isn’t available in the catalog.</p>}
-        </section> :
+      {assistantOpen && <div hidden={!!movie}><MovieAssistant movies={exploreMovies} historyItems={assistantHistory} onSearch={rememberAssistantSearch} close={closeAssistant} open={open} onMissing={removeMissingArtwork} initialDraft={query} /></div>}
+      {movie ? <Detail key={movie.id} movie={movie} back={backFromMovie} open={open} saved={saved.some(item => item.id === movie.id)} toggleSave={() => save(movie)} download={() => download(movie)} show={setSheet} suggestions={matching} /> :
         assistantOpen ? null :
         collection ? <div className={`${pageWidth} animate-dissolve space-y-5 pt-8`}>
-          <button onClick={back} className="min-h-11 rounded font-semi font-semibold text-mova dark:text-signal">← Back</button>
+          <button onClick={() => { setCollection(null); focusPage() }} className="min-h-11 rounded font-semi font-semibold text-mova dark:text-signal">← Back</button>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className={heading}>{collection.title}</h1>
             {collection.catalog?.id === 'series' && <a className="py-3 font-semi text-sm font-semibold text-mova hover:underline dark:text-signal" href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">Posters from TVmaze</a>}
@@ -1312,7 +1274,7 @@ export default function App() {
             <CatalogGrid movies={collection.catalog ? sectionMovies(collection.catalog, exploreMovies) : collection.movies} open={open} onMissing={removeMissingArtwork} />}
         </div> :
         tab === 'home' ? <div className="@container animate-dissolve">
-          <HomeHero catalog={exploreMovies} open={open} explore={explore} themeControl={themeControl} notify={() => showSheet({ title: 'Notifications', text: 'You’re all caught up. There are no new notifications.' })} />
+          <HomeHero catalog={exploreMovies} open={open} explore={explore} themeControl={themeControl} notify={() => setSheet({ title: 'Notifications', text: 'You’re all caught up. There are no new notifications.' })} />
           <div className={`${pageWidth} space-y-4 pt-4 sm:space-y-7 sm:pt-6`}>
             {homeShelves.map(({ title, movies }, index) => <div key={title} className="space-y-4 sm:space-y-7">
               <Shelf title={title} movies={movies} open={open} seeAll={() => see(title, movies)} />
@@ -1329,12 +1291,11 @@ export default function App() {
             </section>}
             {catalogSections.map(section => {
               const movies = sectionMovies(section, exploreMovies)
-              return movies.length ? <Shelf key={section.id} title={section.title} movies={movies.slice(0, shelfSize)} open={open} onMissing={removeMissingArtwork} seeAll={() => pushRoute({ tab, collection: { title: section.title, movies: [], catalog: section } })} /> : null
+              return movies.length ? <Shelf key={section.id} title={section.title} movies={movies.slice(0, shelfSize)} open={open} onMissing={removeMissingArtwork} seeAll={() => { setCollection({ title: section.title, movies: [], catalog: section }); focusPage() }} /> : null
             })}
           </div>
         </div> : tab === 'explore' ? <section className={`${pageWidth} animate-dissolve pt-[clamp(42px,16vw,68px)] sm:pt-12`}>
           <header className="mx-auto mb-6 max-w-xl space-y-1.5 text-center">
-            <div className="mb-3 flex justify-end">{themeControl}</div>
             <h1 className={`${heading} text-mova sm:text-2xl dark:text-signal`}>What You’ve Remembered</h1>
             <p className="text-sm text-copy">Search by title, actor, release date, or anything you remember from the plot.</p>
           </header>
@@ -1391,8 +1352,8 @@ export default function App() {
         </section> : tab === 'profile' ? <GuestProfile saved={saved.length} downloads={downloads.length} go={go} /> :
           <LibraryPage key={tab} kind={tab} movies={tab === 'list' ? saved : downloads} open={open} browse={explore} action={tab === 'list' ? save : download} />}
     </main>
-    {!detailOpen && !assistantOpen && <Navigation tab={tab} navigate={target => { if (target === 'explore' && tab !== 'explore') explore(); else go(target) }} />}
+    {!movie && !assistantOpen && <Navigation tab={tab} navigate={target => { if (target === 'explore' && tab !== 'explore') explore(); else go(target) }} />}
     <p className="sr-only" role="status">{notice}</p>
-    <Dialog sheet={sheet ?? null} close={back} />
+    <Dialog sheet={sheet} close={() => setSheet(null)} />
   </div></div>
 }
