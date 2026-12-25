@@ -44,9 +44,13 @@ jobs:
 
       - name: Set MOVA app icon
         run: |
-          test -f mova-icon.png || { echo "Add mova-icon.png to the top folder of the repo"; exit 1; }
+          ICON=$(find . -name app-icon.svg -not -path './node_modules/*' -not -path './android/*' -not -path './dist/*' | head -n 1)
+          test -n "$ICON" || { echo "app-icon.svg not found in the repo"; exit 1; }
+          echo "Using $ICON"
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
           mkdir -p assets
-          cp mova-icon.png assets/logo.png
+          rsvg-convert -w 1024 -h 1024 --keep-aspect-ratio "$ICON" -o assets/logo.png
           npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#000000' --splashBackgroundColor '#000000'
 
       - name: Build APK
