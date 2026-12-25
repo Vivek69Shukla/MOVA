@@ -168,6 +168,8 @@ const catalogTarget = 500
 const catalogBatchSize = 5
 const catalogPageLimit = 80
 const safeImage = (url?: string) => typeof url === 'string' && url.trim().startsWith('https://') ? url.trim() : undefined
+const tmdbImage = (url: string | undefined, size: 'w500' | 'w780') =>
+  safeImage(url)?.replace(/^https:\/\/image\.tmdb\.org\/t\/p\/original\//, `https://image.tmdb.org/t/p/${size}/`)
 type MovieRecord = {
   id: string; movie_id: string; original_title: string; overview?: string; poster_path?: string; backdrop_path?: string
   release_date?: string; vote_average?: string; original_language?: string; popularity?: string | number
@@ -178,7 +180,7 @@ type CatalogPage = { page: number; hasNext: boolean; movies: Movie[] }
 function parseMovie(record: MovieRecord, catalogPage: number): Movie {
   return {
     id: `live-${record.movie_id || record.id}`, title: record.original_title, overview: record.overview,
-    poster: safeImage(record.poster_path), backdrop: safeImage(record.backdrop_path),
+    poster: tmdbImage(record.poster_path, 'w500'), backdrop: tmdbImage(record.backdrop_path, 'w780'),
     score: record.vote_average && Number.isFinite(Number(record.vote_average)) ? Number(record.vote_average).toFixed(1) : undefined,
     year: record.release_date?.match(/\b\d{4}\b/)?.[0], language: record.original_language, catalogPage,
     popularity: record.popularity == null ? undefined : Number(record.popularity) || 0,
@@ -537,7 +539,7 @@ function Detail({ movie, back, open, saved, toggleSave, download, show, suggesti
   ]
   return <article className="mx-auto w-full max-w-[1200px] animate-dissolve pb-10">
     <div className="relative aspect-[428/320] max-h-[490px] overflow-hidden bg-[#0d1218] sm:aspect-[2/1] sm:rounded-b-2xl">
-      <Artwork key={movie.id} src={movie.backdrop || movie.poster} label={movie.title} className={`absolute inset-0 size-full ${isAvatar ? 'object-cover sm:object-contain' : 'object-cover object-[center_28%]'}`} />
+      <Artwork key={movie.id} src={movie.backdrop || movie.poster} alternate={movie.poster} label={movie.title} className={`absolute inset-0 size-full ${isAvatar ? 'object-cover sm:object-contain' : 'object-cover object-[center_28%]'}`} />
       <div className="absolute inset-x-6 top-[clamp(24px,17vw,70px)] flex justify-between text-white sm:top-6">
         <button aria-label="Back" onClick={back} className={`${iconButton} bg-black/20 hover:bg-black/50`}><Icon name="back" /></button>
         <button aria-label="Casting options" onClick={() => show({ title: 'Cast to a device', text: 'Casting is not available in this prototype. Open an official trailer to use your device’s playback options.', movie })} className={`${iconButton} bg-black/20 hover:bg-black/50`}><Icon name="cast" /></button>
@@ -797,8 +799,8 @@ const assistantSquare = 'grid size-11 shrink-0 place-items-center rounded-xl bg-
 const caption = 'text-xs leading-[18px] tracking-[.02em]'
 const itemTitle = 'font-title text-lg leading-[22px] font-bold'
 
-function AssistantMatches({ title, items, open, compact = false, smallHeading = false }: {
-  title: string; items: Recommendation[]; open: (movie: Movie) => void; compact?: boolean; smallHeading?: boolean
+function AssistantMatches({ title, items, open, onMissing, compact = false, smallHeading = false }: {
+  title: string; items: Recommendation[]; open: (movie: Movie) => void; onMissing: (id: string) => void; compact?: boolean; smallHeading?: boolean
 }) {
   const id = useId()
   if (!items.length) return null
@@ -813,7 +815,8 @@ function AssistantMatches({ title, items, open, compact = false, smallHeading = 
         const time = movie.runtime || (minutes ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : '')
         return <li key={movie.id} className={`min-w-0 shrink-0 snap-start ${items.length === 1 ? 'w-full' : 'w-[min(336px,calc(100%-24px))]'}`}>
           <button onClick={() => open(movie)} className="group flex w-full items-start gap-2.5 rounded-2xl border border-[#eee] px-3 py-2.5 text-left hover:border-neutral-400">
-            <Artwork src={movie.poster || movie.backdrop} label={movie.title} lazy className={`shrink-0 rounded-lg object-cover ${compact ? 'h-[82px] w-[62px]' : 'h-[100px] w-[82px]'}`} />
+            <Artwork src={movie.poster || movie.backdrop} alternate={movie.backdrop} onMissing={movie.catalogPage ? () => onMissing(movie.id) : undefined}
+              label={movie.title} lazy className={`shrink-0 rounded-lg object-cover ${compact ? 'h-[82px] w-[62px]' : 'h-[100px] w-[82px]'}`} />
             <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
               <span className="wrap-anywhere font-title text-sm leading-[19px] font-bold">{movie.title}</span>
               <span className={`${caption} text-copy`}>{[movie.year, time].filter(Boolean).join(' · ')}{movie.score && <>{(movie.year || time) ? ' · ' : ''}<span className="font-rating-symbol">★</span> {movie.score}</>}{!movie.year && !time && !movie.score && 'Details not listed'}</span>
@@ -828,9 +831,9 @@ function AssistantMatches({ title, items, open, compact = false, smallHeading = 
   </section>
 }
 
-function MovieAssistant({ movies, historyItems, onSearch, close, open, initialDraft }: {
+function MovieAssistant({ movies, historyItems, onSearch, close, open, onMissing, initialDraft }: {
   movies: Movie[]; historyItems: SearchHistory[]; onSearch: (prompt: string) => void
-  close: () => void; open: (movie: Movie) => void; initialDraft: string
+  close: () => void; open: (movie: Movie) => void; onMissing: (id: string) => void; initialDraft: string
 }) {
   const [draft, setDraft] = useState(initialDraft)
   const [stage, setStage] = useState<'welcome' | 'review' | 'voice' | 'results'>(initialDraft ? 'review' : 'welcome')
@@ -937,10 +940,10 @@ function MovieAssistant({ movies, historyItems, onSearch, close, open, initialDr
           <h2 ref={stageHeading} tabIndex={-1} className={`${heading} outline-none`}>{answer.title}</h2>
           <p className="font-semi text-sm leading-5 font-semibold text-copy">{answer.note}</p>
         </div>
-        <AssistantMatches title="Closest matches" items={answer.closest} open={open} />
+        <AssistantMatches title="Closest matches" items={answer.closest} open={open} onMissing={onMissing} />
         {!!answer.extras.length && <div className="space-y-3 border-t border-[#eee] pt-3">
           <div><h3 className={itemTitle}>More from your prompt</h3><p className={`${caption} mt-1 text-copy`}>{answer.title.includes('Govinda & Madhuri') ? 'Three picks that match one actor or part of the mood.' : 'More titles that match part of your prompt.'}</p></div>
-          {answer.extras.map(group => <AssistantMatches key={group.title} title={group.title} items={group.items} open={open} compact smallHeading />)}
+          {answer.extras.map(group => <AssistantMatches key={group.title} title={group.title} items={group.items} open={open} onMissing={onMissing} compact smallHeading />)}
         </div>}
       </div> : <>
         <section className="flex items-start gap-3 rounded-3xl bg-[#f5f5f5] p-6">
@@ -1247,7 +1250,7 @@ export default function App() {
 
   return <>{splash && <SplashScreen />}<div inert={splash} className={`min-h-dvh ${movie || assistantOpen ? '' : 'pb-[calc(90px+env(safe-area-inset-bottom))]'}`}>
     <main ref={main} tabIndex={-1} className="outline-none">
-      {assistantOpen && <div hidden={!!movie}><MovieAssistant movies={exploreMovies} historyItems={assistantHistory} onSearch={rememberAssistantSearch} close={closeAssistant} open={open} initialDraft={query} /></div>}
+      {assistantOpen && <div hidden={!!movie}><MovieAssistant movies={exploreMovies} historyItems={assistantHistory} onSearch={rememberAssistantSearch} close={closeAssistant} open={open} onMissing={removeMissingArtwork} initialDraft={query} /></div>}
       {movie ? <Detail key={movie.id} movie={movie} back={backFromMovie} open={open} saved={saved.some(item => item.id === movie.id)} toggleSave={() => save(movie)} download={() => download(movie)} show={setSheet} suggestions={matching} /> :
         assistantOpen ? null :
         collection ? <div className={`${pageWidth} animate-dissolve space-y-5 pt-8`}>
