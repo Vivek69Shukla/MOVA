@@ -36,7 +36,8 @@ jobs:
           {
             "appId": "com.vivek69shukla.mova",
             "appName": "MOVA",
-            "webDir": "dist"
+            "webDir": "dist",
+            "plugins": { "SystemBars": { "insetsHandling": "disable" } }
           }
           EOF
           pnpm exec cap add android
@@ -47,12 +48,33 @@ jobs:
           cat > android/app/src/main/java/com/vivek69shukla/mova/MainActivity.java << 'EOF'
           package com.vivek69shukla.mova;
 
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import androidx.core.view.ViewCompat;
           import androidx.core.view.WindowCompat;
           import androidx.core.view.WindowInsetsCompat;
           import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  if (Build.VERSION.SDK_INT >= 28) {
+                      WindowManager.LayoutParams params = getWindow().getAttributes();
+                      params.layoutInDisplayCutoutMode =
+                          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                      getWindow().setAttributes(params);
+                  }
+                  // Fill the whole screen, but still make room for the keyboard
+                  ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (view, insets) -> {
+                      view.setPadding(0, 0, 0, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom);
+                      return WindowInsetsCompat.CONSUMED;
+                  });
+              }
+
               @Override
               public void onWindowFocusChanged(boolean hasFocus) {
                   super.onWindowFocusChanged(hasFocus);
@@ -61,7 +83,7 @@ jobs:
                           WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
                       bars.setSystemBarsBehavior(
                           WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                      bars.hide(WindowInsetsCompat.Type.statusBars());
+                      bars.hide(WindowInsetsCompat.Type.systemBars());
                   }
               }
           }
