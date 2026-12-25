@@ -88,6 +88,7 @@
   --animate-splash-trails: splash-trails 1300ms cubic-bezier(.24,.76,.25,1) both;
   --animate-splash-label: splash-label 420ms 470ms ease-out both;
   --animate-splash-exit: splash-exit 1650ms ease-out both;
+  --animate-catalog-breathe: catalog-breathe 1.6s ease-in-out infinite;
 }
 
 @keyframes dissolve {
@@ -120,6 +121,11 @@
 @keyframes splash-exit {
   0%, 83% { opacity: 1; }
   100% { opacity: 0; }
+}
+
+@keyframes catalog-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .65; }
 }
 
 @keyframes select-chip {

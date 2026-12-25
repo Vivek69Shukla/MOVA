@@ -263,16 +263,43 @@ async function fillCatalog(loaded: Map<number, CatalogPage>, failed: ReadonlySet
 function Icon({ name }: { name: keyof typeof icons }) {
   return <img aria-hidden="true" alt="" className="shrink-0" src={asset(icons[name])} />
 }
-function Artwork({ src, alternate, onMissing, label, className = '', lazy = false }: {
-  src?: string; alternate?: string; onMissing?: () => void; label: string; className?: string; lazy?: boolean
+function PosterPlaceholder() {
+  return <span aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden bg-[radial-gradient(circle_at_24%_20%,#fff5db,transparent_55%),linear-gradient(145deg,#fff5f1,#f7edf9)]">
+    <svg viewBox="0 0 120 94" fill="none" className="h-auto max-h-[86%] w-[70%] max-w-36">
+      <path d="M17 26c4 0 6-2 6-6 0 4 2 6 6 6-4 0-6 2-6 6 0-4-2-6-6-6Z" fill="#ffd989" stroke="#855222" strokeWidth="1.4" />
+      <path d="M93 19v10m-5-5h10M104 65v9m-4.5-4.5h9" stroke="#ab659b" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="17" cy="63" r="2" fill="#e4a0b3" /><circle cx="103" cy="41" r="2.5" fill="#c6a1dc" /><circle cx="41" cy="15" r="2.5" fill="#e4a0b3" />
+      <g transform="rotate(17 78 57)">
+        <path d="M64 45h28v7a5 5 0 0 0 0 10v7H64v-7a5 5 0 0 0 0-10Z" fill="#e6d8fa" stroke="#694d84" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M77 52v10m-5-5h10" stroke="#694d84" strokeWidth="1.6" strokeLinecap="round" />
+      </g>
+      <g transform="rotate(-13 48 53)">
+        <path d="M32 48c-4-2-4-10 2-11 0-5 6-8 10-5 3-5 11-4 13 1 7-2 12 5 8 11 4 5 0 12-7 10H38c-4 0-7-2-6-6Z" fill="#fff2c4" stroke="#8a4c58" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M30 48h38l-5 27H35Z" fill="#f7b5c6" stroke="#8a4c58" strokeWidth="2" strokeLinejoin="round" />
+        <circle cx="43" cy="59" r="1.55" fill="#653543" /><circle cx="55" cy="59" r="1.55" fill="#653543" />
+        <path d="M46 64q3 3 6 0" stroke="#653543" strokeWidth="1.5" strokeLinecap="round" />
+      </g>
+    </svg>
+  </span>
+}
+
+function Artwork({ src, alternate, onMissing, label, className = '', lazy = false, absolute = false }: {
+  src?: string; alternate?: string; onMissing?: () => void; label: string; className?: string; lazy?: boolean; absolute?: boolean
 }) {
   const [failed, setFailed] = useState<string[]>([])
+  const [loaded, setLoaded] = useState<string>()
   const current = [src, alternate].find(url => url && !failed.includes(url))
-  return current ? <img src={current} alt="" draggable={false} className={className} loading={lazy ? 'lazy' : undefined} onError={() => {
-    setFailed(previous => [...previous, current])
-    if (![src, alternate].some(url => url && url !== current && !failed.includes(url))) onMissing?.()
-  }} /> :
-    <span className={`${className} grid place-items-center bg-[#282427] p-3 text-center font-title text-sm font-bold text-white`}>{label}</span>
+  const ready = !!current && loaded === current
+  return <span className={`${absolute ? 'absolute' : 'relative'} block overflow-hidden ${className}`}>
+    {!ready && <PosterPlaceholder />}
+    {current ? <img key={current} src={current} alt="" draggable={false} loading={lazy ? 'lazy' : undefined} decoding="async"
+      className={`absolute inset-0 size-full [object-fit:inherit] [object-position:inherit] ${ready ? 'opacity-100' : 'opacity-0'}`}
+      onLoad={() => setLoaded(current)} onError={() => {
+        setFailed(previous => [...previous, current])
+        if (![src, alternate].some(url => url && url !== current && !failed.includes(url))) onMissing?.()
+      }} /> :
+      <span className="absolute inset-x-1 bottom-1 line-clamp-2 rounded-md bg-[#fff9f7] px-1.5 py-1 text-center font-title text-sm leading-tight font-bold text-ink">{label}</span>}
+  </span>
 }
 const iconButton = 'grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/10'
 const redButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-mova px-4 font-title text-sm font-bold text-white transition-colors hover:bg-[#bd0f1b]'
@@ -307,7 +334,7 @@ function MovieCard({ movie, open, compact = false, shape = 'result', onMissing }
   return <button aria-label={`View ${movie.title}`} onClick={() => open(movie)} className="group block w-full min-w-0 rounded-xl text-left">
     <span className={`relative block overflow-hidden rounded-xl bg-[#282427] ${shape === 'rail' ? 'aspect-[3/4]' : shape === 'similar' ? 'aspect-[186/229]' : 'aspect-[182/200]'}`}>
       <Artwork key={movie.poster || movie.backdrop} src={movie.poster || movie.backdrop} alternate={movie.backdrop}
-        onMissing={movie.catalogPage ? () => onMissing?.(movie.id) : undefined} label={movie.title} lazy className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+        onMissing={movie.catalogPage ? () => onMissing?.(movie.id) : undefined} label={movie.title} absolute lazy className="inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105" />
       {score && <span className={`absolute rounded-md bg-mova font-title text-xs leading-[14px] font-bold text-white ${explore ? 'top-3 left-3 grid h-6 w-[34px] place-items-center' : `px-2.5 py-[5px] ${shape === 'rail' ? 'top-2 left-2' : 'top-3 left-3'}`}`}>{score}</span>}
     </span>
     {explore ? <span className="mt-3 block">
@@ -333,6 +360,27 @@ function MovieGrid({ movies, open, similar = false, explore = false, onMissing }
   </div>
 }
 const gridPageSize = 48
+function CatalogSkeleton({ shelf = false }: { shelf?: boolean }) {
+  return <div aria-hidden="true" className={shelf ? 'flex gap-2 overflow-hidden pb-2 md:gap-4' : 'grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4'}>
+    {Array.from({ length: shelf ? shelfSize : 8 }, (_, index) => <div key={index}
+      className={`${shelf ? 'w-[30%] min-w-24 shrink-0 sm:w-36 lg:w-44' : 'min-w-0'} ${!shelf && index >= 4 ? 'hidden lg:block' : ''}`}>
+      <div className={`relative overflow-hidden rounded-xl motion-safe:animate-catalog-breathe ${shelf ? 'aspect-[3/4]' : 'aspect-[182/200]'}`}>
+        <PosterPlaceholder />
+      </div>
+      {!shelf && <div className="mt-3 space-y-2 motion-safe:animate-catalog-breathe">
+        <div className="h-4 w-3/4 rounded-full bg-[#ecddd9]" /><div className="h-3 w-1/2 rounded-full bg-[#f3e7e3]" />
+      </div>}
+    </div>)}
+  </div>
+}
+function CatalogLoading({ count, compact = false }: { count: number; compact?: boolean }) {
+  return <div role="status" className="flex items-center gap-3 rounded-xl border border-[#eedad8] bg-[#fff6f3] px-4 py-3 text-sm">
+    <span aria-hidden="true" className="size-5 shrink-0 rounded-full border-2 border-[#e5b6bd] border-t-[#a81132] motion-safe:animate-spin" />
+    <div><p className="font-title font-bold text-[#712433]">{count ? 'Loading more movies…' : 'Loading movies…'}</p>
+      {!compact && <p className="text-copy">{count ? `${count} of ${catalogTarget} movies available.` : 'Getting the catalog ready.'}</p>}
+    </div>
+  </div>
+}
 function CatalogGrid({ movies, open, onMissing }: { movies: Movie[]; open: (movie: Movie) => void; onMissing: (id: string) => void }) {
   const [limit, setLimit] = useState(gridPageSize)
   return <>
@@ -411,7 +459,7 @@ function HomeHero({ catalog, open, explore, notify }: { catalog: Movie[]; open: 
     className={`relative isolate mx-auto flex min-h-[360px] max-w-[1200px] touch-pan-y select-none flex-col justify-between overflow-hidden bg-[#201d18] text-white sm:min-h-[400px] sm:rounded-b-2xl lg:min-h-[455px] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}>
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
       <div key={active.id} className="absolute inset-0 motion-safe:animate-dissolve">
-        <Artwork src={active.backdrop || active.poster} alternate={active.poster} label={active.title} className="absolute inset-0 h-full w-full object-cover object-[center_28%] sm:left-auto sm:w-[79%] lg:w-[72%]" />
+        <Artwork src={active.backdrop || active.poster} alternate={active.poster} label={active.title} absolute className="inset-0 h-full w-full object-cover object-[center_28%] sm:left-auto sm:w-[79%] lg:w-[72%]" />
       </div>
       <div className="absolute inset-0 bg-[linear-gradient(0deg,#15120f_0%,#15120fee_22%,#15120f16_68%,#15120fb8_100%)] sm:bg-[linear-gradient(90deg,#201d18_8%,#201d18ef_27%,#201d1826_76%),linear-gradient(0deg,#15120fcf,transparent_58%,#15120f5e)]" />
     </div>
@@ -564,7 +612,7 @@ function Detail({ movie, back, open, saved, toggleSave, download, show, suggesti
   ]
   return <article className="mx-auto w-full max-w-[1200px] animate-dissolve pb-10">
     <div className="relative aspect-[428/320] max-h-[490px] overflow-hidden bg-[#0d1218] sm:aspect-[2/1] sm:rounded-b-2xl">
-      <Artwork key={movie.id} src={movie.backdrop || movie.poster} alternate={movie.poster} label={movie.title} className={`absolute inset-0 size-full ${isAvatar ? 'object-cover sm:object-contain' : 'object-cover object-[center_28%]'}`} />
+      <Artwork key={movie.id} src={movie.backdrop || movie.poster} alternate={movie.poster} label={movie.title} absolute className={`inset-0 size-full ${isAvatar ? 'object-cover sm:object-contain' : 'object-cover object-[center_28%]'}`} />
       <div className="absolute inset-x-6 top-[clamp(24px,17vw,70px)] flex justify-between text-white sm:top-6">
         <button aria-label="Back" onClick={back} className={`${iconButton} bg-black/20 hover:bg-black/50`}><Icon name="back" /></button>
         <button aria-label="Casting options" onClick={() => show({ title: 'Cast to a device', text: 'Casting is not available in this prototype. Open an official trailer to use your device’s playback options.', movie })} className={`${iconButton} bg-black/20 hover:bg-black/50`}><Icon name="cast" /></button>
@@ -628,7 +676,7 @@ function Detail({ movie, back, open, saved, toggleSave, download, show, suggesti
           </section> : tab === 'More Like This' ? <MovieGrid movies={suggestions} open={open} similar /> : isAvatar ?
             <div className="grid gap-3 md:grid-cols-2">{trailers.map(trailer => <button key={trailer.title} onClick={() => show({ title: trailer.title, video: trailer.video, movie })} className="flex items-center gap-5 rounded-xl text-left transition-colors hover:bg-[#f7f7f7]">
               <span className="relative grid aspect-[150/113] w-[min(42%,150px)] shrink-0 place-items-center overflow-hidden rounded-xl">
-                <Artwork src={asset(trailer.image)} label={trailer.title} className="absolute inset-0 size-full object-cover" />
+                <Artwork src={asset(trailer.image)} label={trailer.title} absolute className="inset-0 size-full object-cover" />
                 <span className="relative"><Icon name="bigPlay" /></span>
               </span>
               <span className="flex flex-col items-start gap-3"><span className="font-title text-lg leading-[22px] font-bold">{trailer.title}</span><span className="font-semi text-sm font-semibold text-copy">{trailer.duration}</span>{trailer.update && <span className="rounded-md bg-[#fceced] px-2.5 py-1.5 font-semi text-[10px] font-semibold text-mova">Update</span>}</span>
@@ -1262,7 +1310,7 @@ export default function App() {
     setSheet({ title: 'Movie details downloaded', text: 'The JSON file contains the movie details only. This prototype does not download video.' })
   }
   const liveControls = loading || apiError || (hasMore && exploreMovies.length < catalogTarget) ? <div className="space-y-2">
-    {loading && <p role="status" className="text-sm text-copy">Loading the catalog from JSON Fakery… {exploreMovies.length} of {catalogTarget} movies available.</p>}
+    {loading && <CatalogLoading count={exploreMovies.length} />}
     {apiError && <p role="status" className="text-sm text-copy">Some movies couldn’t load from JSON Fakery. Any movies already loaded are still available.</p>}
     {!loading && (apiError || hasMore) && <button onClick={() => void loadCatalog()} className={redButton}>{apiError ? 'Retry catalog' : 'Load more from JSON Fakery'}</button>}
   </div> : null
@@ -1285,7 +1333,8 @@ export default function App() {
             {collection.catalog?.id === 'series' && <a className="py-3 font-semi text-sm font-semibold text-mova hover:underline" href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">Posters from TVmaze</a>}
           </div>
           {(collection.catalog?.clues || collection.catalog?.source) && liveControls}
-          <CatalogGrid movies={collection.catalog ? sectionMovies(collection.catalog, exploreMovies) : collection.movies} open={open} onMissing={removeMissingArtwork} />
+          {loading && collection.catalog?.source && !exploreMovies.length ? <CatalogSkeleton /> :
+            <CatalogGrid movies={collection.catalog ? sectionMovies(collection.catalog, exploreMovies) : collection.movies} open={open} onMissing={removeMissingArtwork} />}
         </div> :
         tab === 'home' ? <div className="@container animate-dissolve">
           <HomeHero catalog={exploreMovies} open={open} explore={explore} notify={() => setSheet({ title: 'Notifications', text: 'You’re all caught up. There are no new notifications.' })} />
@@ -1298,6 +1347,11 @@ export default function App() {
                 <button onClick={explore} className="mt-4 min-h-11 rounded-full bg-white px-4 font-title text-sm font-bold text-mova hover:bg-[#fceced]">Let’s Find out</button>
               </aside>}
             </div>)}
+            {loading && !exploreMovies.length && <section aria-label="Browse the Catalog" className="space-y-3">
+              <h2 className={heading}>Browse the Catalog</h2>
+              <CatalogLoading count={0} compact />
+              <CatalogSkeleton shelf />
+            </section>}
             {catalogSections.map(section => {
               const movies = sectionMovies(section, exploreMovies)
               return movies.length ? <Shelf key={section.id} title={section.title} movies={movies.slice(0, shelfSize)} open={open} onMissing={removeMissingArtwork} seeAll={() => { setCollection({ title: section.title, movies: [], catalog: section }); focusPage() }} /> : null
@@ -1347,11 +1401,11 @@ export default function App() {
           </div>}
           <div className="mt-6 mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
             <h2 className={heading}>{hasFilter ? 'Matching movies' : 'All movies'}</h2>
-            <p className="text-sm text-copy" role="status">{results.length} {hasFilter ? (results.length === 1 ? 'match' : 'matches') : (results.length === 1 ? 'movie' : 'movies')}</p>
+            {(!loading || results.length > 0) && <p className="text-sm text-copy" role="status">{results.length} {hasFilter ? (results.length === 1 ? 'match' : 'matches') : (results.length === 1 ? 'movie' : 'movies')}</p>}
           </div>
           {liveControls && <div className="mb-4">{liveControls}</div>}
           <div key={[...clues, previewTag].join('|')} className="animate-dissolve">
-            {results.length ? <CatalogGrid movies={results} open={open} onMissing={removeMissingArtwork} /> : !loading && <div className="rounded-xl bg-[#f5f5f5] p-6 text-center">
+            {results.length ? <CatalogGrid movies={results} open={open} onMissing={removeMissingArtwork} /> : loading ? <CatalogSkeleton /> : <div className="rounded-xl bg-[#f5f5f5] p-6 text-center">
               <h3 className={heading}>{hasFilter ? 'No matches in the movies loaded so far' : 'No catalog movies available'}</h3>
               <p className="mt-2 text-sm text-copy">{hasFilter ? 'Try a different word or remove a tag.' : 'Check back when JSON Fakery is available.'}</p>
             </div>}
