@@ -1025,12 +1025,16 @@ function GuestProfile({ saved, downloads, go }: { saved: number; downloads: numb
   </section>
 }
 
+const splashDuration = 1650
+
 function SplashScreen() {
-  return <div role="status" aria-label="Opening MOVA" className="fixed inset-0 z-50 grid place-items-center overflow-hidden bg-[#21171b] text-white">
-    <div className="absolute size-[min(82vw,360px)] rounded-full border border-[#754853] bg-[radial-gradient(circle,#502332,transparent_68%)] after:absolute after:inset-6 after:rounded-full after:border after:border-[#754853]" />
-    <div className="relative flex flex-col items-center gap-4 motion-safe:animate-library-lift">
-      <div className="grid size-20 place-items-center rounded-[24px] bg-[#fff4ef] [&_img]:size-12"><Icon name="mark" /></div>
-      <span aria-hidden="true" className="font-title text-2xl font-bold tracking-[.26em]">MOVA</span>
+  return <div role="status" aria-label="Opening MOVA" style={{ animationDuration: `${splashDuration}ms` }}
+    className="fixed inset-0 z-50 grid place-items-center overflow-hidden bg-[#fffaf8] text-[#261619] motion-safe:animate-splash-exit">
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,#ffe5e2_0%,transparent_65%)]" />
+    <div aria-hidden="true" className="pointer-events-none absolute h-[min(65vh,30rem)] w-[min(80vw,26rem)] bg-[repeating-linear-gradient(90deg,transparent_0px,transparent_8px,#e21220_9px,#e21220_10px,transparent_11px,transparent_16px,#ad1438_17px,transparent_19px)] mask-[radial-gradient(ellipse_at_center,black,transparent_72%)] opacity-0 motion-safe:animate-splash-trails" />
+    <div className="relative flex flex-col items-center gap-4">
+      <div className="grid size-[clamp(76px,17vw,106px)] place-items-center drop-shadow-[0_10px_22px_#be15262b] motion-safe:animate-splash-mark [&_img]:size-full"><Icon name="mark" /></div>
+      <span aria-hidden="true" className="pl-[.26em] font-title text-xl font-bold tracking-[.26em] motion-safe:animate-splash-label">MOVA</span>
     </div>
   </div>
 }
@@ -1061,7 +1065,7 @@ export default function App() {
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const timeout = window.setTimeout(() => setSplash(false), reduced || window.location.hash ? 0 : 850)
+    const timeout = window.setTimeout(() => setSplash(false), reduced || window.location.hash ? 0 : splashDuration)
     return () => window.clearTimeout(timeout)
   }, [])
 
