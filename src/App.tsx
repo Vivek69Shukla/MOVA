@@ -1279,9 +1279,9 @@ export default function App() {
             {homeShelves.map(({ title, movies }, index) => <div key={title} className="space-y-4 sm:space-y-7">
               <Shelf title={title} movies={movies} open={open} seeAll={() => see(title, movies)} />
               {index === 0 && <aside className="rounded-xl bg-mova p-4 text-white lg:p-7 dark:border dark:border-[#743039] dark:bg-[linear-gradient(115deg,#55151f,#2c141a_60%,#191316)]">
-                <h2 className="font-semi text-base leading-[22px] font-semibold lg:text-xl">Don’t know the movie name ?</h2>
-                <p className="mt-1 text-xs leading-[18px] lg:text-sm lg:leading-5">What movie are you thinking of? Share what you remember, and we’ll help you find it.</p>
-                <button onClick={explore} className="mt-4 min-h-11 rounded-full bg-white px-4 font-title text-sm font-bold text-mova hover:bg-[#fceced] dark:bg-mova dark:text-white dark:hover:bg-[#bd0f1b]">Let’s Find out</button>
+                <h2 className="font-semi text-lg leading-[22px] font-semibold lg:text-[22px] lg:leading-[26px]">Don’t know the movie name ?</h2>
+                <p className="mt-1 font-[family-name:var(--font-medium)] text-sm leading-[18px] font-medium lg:text-base lg:leading-[22px]">What movie are you thinking of? Share what you remember, and we’ll help you find it.</p>
+                <button onClick={explore} className="mt-4 min-h-11 rounded-full bg-white px-4 font-title text-base font-bold text-mova hover:bg-[#fceced] dark:bg-mova dark:text-white dark:hover:bg-[#bd0f1b]">Let’s Find out</button>
               </aside>}
             </div>)}
             {loading && !exploreMovies.length && <section aria-label="Browse the Catalog" className="space-y-3">
