@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
-import { hindiReleases } from './hindiMovies'
 
 const asset = (file: string) => `/assets/${file}`
 const normalize = (text: string) => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
@@ -87,7 +86,7 @@ const homeShelves = [
   { title: 'Top Movies This Week', movies: fillShelf([...weekly, avatar, ...related, continuing[2]]) },
 ]
 const heroMovies = [featured, avatar, weekly[0], mood[1], mood[2]]
-const heroInterval = 30_000 / heroMovies.length
+const heroInterval = 30 * 60 * 1000
 type Pick = [id: string, title: string, year: string, image: string, overview: string]
 const filmPicks = (genres: string, picks: Pick[]): Movie[] => picks.map(([id, title, year, image, overview]) => ({
   id: `pick-${id}`, title, year, overview, genres, poster: `https://image.tmdb.org/t/p/w500/${image}.jpg`,
@@ -132,36 +131,10 @@ const seriesPicks: Movie[] = ([
 ] satisfies Pick[]).map(([id, title, year, image, overview]) => ({
   id: `series-${id}`, title, year, overview, genres: 'TV Series', poster: `https://static.tvmaze.com/uploads/images/medium_portrait/${image}.jpg`,
 }))
-type CatalogSection = { id: string; title: string; picks: Movie[]; clues?: RegExp }
-const hindiCoverColors = [
-  ['#481923', '#f1a5a7'], ['#44271a', '#f0bc83'], ['#192f3d', '#9bd5e8'], ['#342442', '#d9abe8'], ['#20382e', '#97d8b2'],
-]
-function hindiCover(title: string, year: string, index: number) {
-  const [background, ink] = hindiCoverColors[index % hindiCoverColors.length]
-  const lines = title.split(' ').reduce<string[]>((rows, word) => {
-    const last = rows[rows.length - 1]
-    if (last && `${last} ${word}`.length <= 20) rows[rows.length - 1] = `${last} ${word}`
-    else rows.push(word)
-    return rows
-  }, [])
-  const titleLines = lines.map((line, row) => `<tspan x="150" y="${294 + row * 25}">${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</tspan>`).join('')
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450">
-    <rect width="300" height="450" fill="${background}"/>
-    <path d="M24 24h252v402H24z" fill="none" stroke="${ink}" stroke-opacity=".4"/>
-    <circle cx="${96 + index % 5 * 25}" cy="190" r="105" fill="${ink}" opacity=".18"/>
-    <path d="M35 328 265 90M35 365 265 127M35 402 265 164" fill="none" stroke="${ink}" stroke-opacity=".28"/>
-    <path d="M105 165h90v76h-90zM105 181h90M105 225h90M120 165v16m60-16v16m-60 44v16m60-16v16" fill="none" stroke="${ink}" stroke-width="3"/>
-    <path d="m141 192 21 11-21 11z" fill="${ink}"/>
-    <g fill="${ink}" text-anchor="middle" font-family="system-ui, sans-serif"><text font-size="22" font-weight="700">${titleLines}</text><text x="150" y="382" font-size="15" letter-spacing="2">HINDI · ${year}</text></g>
-  </svg>`
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`
-}
-const hindiMovies: Movie[] = hindiReleases.map(({ title, year, overview, genres, cast }, index) => ({
-  id: `hindi-${year}-${normalize(title).replaceAll(' ', '-')}`, title, year, language: 'hi', overview, genres,
-  cast: cast?.map(name => ({ name, role: 'Cast' })), poster: hindiCover(title, year, index),
-}))
+type CatalogSection = { id: string; title: string; picks: Movie[]; clues?: RegExp; source?: 'live' | 'hindi' }
 const catalogSections: CatalogSection[] = [
-  { id: 'hindi', title: 'Hindi Movies', picks: hindiMovies },
+  { id: 'live', title: 'Browse the Catalog', picks: [], source: 'live' },
+  { id: 'hindi', title: 'Hindi Movies', picks: [], source: 'hindi' },
   { id: 'comedy', title: 'Comedy', picks: [matches[3], mood[0], ...comedyPicks, matches[1]], clues: /\b(?:comed(?:y|ies|ian)|hilarious|slapstick|satir(?:e|ical))\b/ },
   { id: 'series', title: 'Top Series This Week', picks: seriesPicks },
   { id: 'action', title: 'Action', picks: [...continuing, weekly[0], mood[1], featured, related[1]], clues: /\b(?:assassins?|mercenar(?:y|ies)|martial arts|gunfights?|special forces|action packed)\b/ },
@@ -180,6 +153,8 @@ const exampleMatches = [
 ]
 const catalogMovies = uniqueMovies([...localMovies, ...catalogSections.flatMap(section => section.picks), ...romancePicks, ...exampleMatches.map(match => match.movie)])
 const sectionMovies = (section: CatalogSection, live: Movie[]) => {
+  if (section.source === 'live') return live
+  if (section.source === 'hindi') return live.filter(movie => movie.language === 'hi')
   const matcher = section.clues
   return uniqueMovies([...live.filter(movie => matcher?.test(normalize(`${movie.title} ${movie.overview || ''}`))), ...section.picks])
 }
@@ -189,14 +164,17 @@ const trailers = [
   { title: 'Trailer 2', duration: '1m 24s', image: '38900720b73f4466.png', video: 'd9MyW72ELq0', update: false },
 ]
 const API = 'https://jsonfakery.com/movies/paginated'
-const initialCatalogPages = [1, 2, 3, 4, 5]
-const safeImage = (url?: string) => url?.startsWith('https://') ? url : undefined
+const catalogTarget = 500
+const catalogBatchSize = 5
+const catalogPageLimit = 80
+const safeImage = (url?: string) => typeof url === 'string' && url.trim().startsWith('https://') ? url.trim() : undefined
 type MovieRecord = {
   id: string; movie_id: string; original_title: string; overview?: string; poster_path?: string; backdrop_path?: string
   release_date?: string; vote_average?: string; original_language?: string; popularity?: string | number
   casts?: { name: string; character?: string; profile_path?: string }[]
 }
 type Page = { data: MovieRecord[]; next_page_url?: string | null }
+type CatalogPage = { page: number; hasNext: boolean; movies: Movie[] }
 function parseMovie(record: MovieRecord, catalogPage: number): Movie {
   return {
     id: `live-${record.movie_id || record.id}`, title: record.original_title, overview: record.overview,
@@ -208,12 +186,74 @@ function parseMovie(record: MovieRecord, catalogPage: number): Movie {
   }
 }
 
+async function fetchCatalogPage(page: number, signal: AbortSignal): Promise<CatalogPage> {
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  signal.addEventListener('abort', abort, { once: true })
+  const timeout = window.setTimeout(abort, 12000)
+  try {
+    if (signal.aborted) abort()
+    const response = await fetch(`${API}?page=${page}`, { signal: controller.signal })
+    if (!response.ok) throw new Error('Catalog request failed')
+    const body: Page = await response.json()
+    if (!Array.isArray(body.data)) throw new Error('Invalid catalog response')
+    const movies = body.data
+      .filter(item => item && (item.movie_id || item.id) && typeof item.original_title === 'string' && normalize(item.original_title))
+      .map(item => parseMovie(item, page))
+      .filter(movie => movie.poster || movie.backdrop)
+    return { page, hasNext: !!body.next_page_url && body.data.length > 0, movies }
+  } finally {
+    window.clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+  }
+}
+
+function nextCatalogPages(loaded: Map<number, CatalogPage>) {
+  const end = Math.min(catalogPageLimit, ...[...loaded.values()].filter(page => !page.hasNext).map(page => page.page))
+  const pages: number[] = []
+  for (let page = 1; page <= end && pages.length < catalogBatchSize; page++) {
+    if (!loaded.has(page)) pages.push(page)
+  }
+  return pages
+}
+
+function catalogWithArtwork(movies: Movie[], failed: ReadonlySet<string>) {
+  const ids = new Set<string>()
+  return uniqueMovies(movies.filter(movie => {
+    if (failed.has(movie.id) || ids.has(movie.id)) return false
+    ids.add(movie.id)
+    return true
+  })).slice(0, catalogTarget)
+}
+
+async function fillCatalog(loaded: Map<number, CatalogPage>, failed: ReadonlySet<string>,
+  signal: AbortSignal, publish: (movies: Movie[], hasMore: boolean) => void, readPage = fetchCatalogPage) {
+  let pages = nextCatalogPages(loaded)
+  while (pages.length && !signal.aborted) {
+    const batch = await Promise.allSettled(pages.map(page => readPage(page, signal)))
+    if (signal.aborted) return false
+    for (const result of batch) if (result.status === 'fulfilled') loaded.set(result.value.page, result.value)
+    const movies = [...loaded.values()].sort((a, b) => a.page - b.page).flatMap(page => page.movies)
+    pages = nextCatalogPages(loaded)
+    publish(movies, pages.length > 0)
+    if (batch.some(result => result.status === 'rejected')) return true
+    if (catalogWithArtwork(movies, failed).length >= catalogTarget) break
+  }
+  return false
+}
+
 function Icon({ name }: { name: keyof typeof icons }) {
   return <img aria-hidden="true" alt="" className="shrink-0" src={asset(icons[name])} />
 }
-function Artwork({ src, label, className = '', lazy = false }: { src?: string; label: string; className?: string; lazy?: boolean }) {
-  const [failed, setFailed] = useState(false)
-  return src && !failed ? <img src={src} alt="" draggable={false} className={className} loading={lazy ? 'lazy' : undefined} onError={() => setFailed(true)} /> :
+function Artwork({ src, alternate, onMissing, label, className = '', lazy = false }: {
+  src?: string; alternate?: string; onMissing?: () => void; label: string; className?: string; lazy?: boolean
+}) {
+  const [failed, setFailed] = useState<string[]>([])
+  const current = [src, alternate].find(url => url && !failed.includes(url))
+  return current ? <img src={current} alt="" draggable={false} className={className} loading={lazy ? 'lazy' : undefined} onError={() => {
+    setFailed(previous => [...previous, current])
+    if (![src, alternate].some(url => url && url !== current && !failed.includes(url))) onMissing?.()
+  }} /> :
     <span className={`${className} grid place-items-center bg-[#282427] p-3 text-center font-title text-sm font-bold text-white`}>{label}</span>
 }
 const iconButton = 'grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/10'
@@ -240,14 +280,17 @@ function Navigation({ tab, navigate }: { tab: Tab; navigate: (tab: Tab) => void 
   </nav>
 }
 
-function MovieCard({ movie, open, compact = false, shape = 'result' }: { movie: Movie; open: (movie: Movie) => void; compact?: boolean; shape?: 'rail' | 'result' | 'similar' | 'explore' }) {
+function MovieCard({ movie, open, compact = false, shape = 'result', onMissing }: {
+  movie: Movie; open: (movie: Movie) => void; compact?: boolean; shape?: 'rail' | 'result' | 'similar' | 'explore'; onMissing?: (id: string) => void
+}) {
   const explore = shape === 'explore'
   const sample = explore ? exploreCardSamples[movie.id] : undefined
   const score = sample?.score || movie.score
   return <button aria-label={`View ${movie.title}`} onClick={() => open(movie)} className="group block w-full min-w-0 rounded-xl text-left">
     <span className={`relative block overflow-hidden rounded-xl bg-[#282427] ${shape === 'rail' ? 'aspect-[3/4]' : shape === 'similar' ? 'aspect-[186/229]' : 'aspect-[182/200]'}`}>
-      <Artwork key={movie.poster || movie.backdrop} src={movie.poster || movie.backdrop} label={movie.title} lazy className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105" />
-      {(score || !movie.id.startsWith('hindi-')) && <span className={`absolute rounded-md bg-mova font-title text-xs leading-[14px] font-bold text-white ${explore ? 'top-3 left-3 grid h-6 w-[34px] place-items-center' : `px-2.5 py-[5px] ${shape === 'rail' ? 'top-2 left-2' : 'top-3 left-3'}`}`}>{score || '—'}</span>}
+      <Artwork key={movie.poster || movie.backdrop} src={movie.poster || movie.backdrop} alternate={movie.backdrop}
+        onMissing={movie.catalogPage ? () => onMissing?.(movie.id) : undefined} label={movie.title} lazy className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+      {score && <span className={`absolute rounded-md bg-mova font-title text-xs leading-[14px] font-bold text-white ${explore ? 'top-3 left-3 grid h-6 w-[34px] place-items-center' : `px-2.5 py-[5px] ${shape === 'rail' ? 'top-2 left-2' : 'top-3 left-3'}`}`}>{score}</span>}
     </span>
     {explore ? <span className="mt-3 block">
       <span className="flex min-w-0 items-center justify-between gap-2">
@@ -264,10 +307,22 @@ function MovieCard({ movie, open, compact = false, shape = 'result' }: { movie: 
     </span>}
   </button>
 }
-function MovieGrid({ movies, open, similar = false, explore = false }: { movies: Movie[]; open: (movie: Movie) => void; similar?: boolean; explore?: boolean }) {
+function MovieGrid({ movies, open, similar = false, explore = false, onMissing }: {
+  movies: Movie[]; open: (movie: Movie) => void; similar?: boolean; explore?: boolean; onMissing?: (id: string) => void
+}) {
   return <div className={`grid grid-cols-2 items-start ${similar ? 'gap-2 sm:grid-cols-3 lg:grid-cols-4' : 'gap-4 sm:grid-cols-3 lg:grid-cols-4'}`}>
-    {movies.map(movie => <MovieCard key={movie.id} movie={movie} open={open} compact={similar} shape={similar ? 'similar' : explore ? 'explore' : 'result'} />)}
+    {movies.map(movie => <MovieCard key={movie.id} movie={movie} open={open} onMissing={onMissing} compact={similar} shape={similar ? 'similar' : explore ? 'explore' : 'result'} />)}
   </div>
+}
+const gridPageSize = 48
+function CatalogGrid({ movies, open, onMissing }: { movies: Movie[]; open: (movie: Movie) => void; onMissing: (id: string) => void }) {
+  const [limit, setLimit] = useState(gridPageSize)
+  return <>
+    <MovieGrid movies={movies.slice(0, limit)} open={open} onMissing={onMissing} explore />
+    {limit < movies.length && <button type="button" className={`${redButton} mt-5`} onClick={() => setLimit(previous => previous + gridPageSize)}>
+      Show more movies ({Math.min(limit, movies.length)} of {movies.length})
+    </button>}
+  </>
 }
 function HomeHero({ open, explore, notify }: { open: (movie: Movie) => void; explore: () => void; notify: () => void }) {
   const [index, setIndex] = useState(0)
@@ -372,7 +427,7 @@ function HomeHero({ open, explore, notify }: { open: (movie: Movie) => void; exp
   </section>
 }
 
-function Shelf({ title, movies, open, seeAll }: { title: string; movies: Movie[]; open: (movie: Movie) => void; seeAll: () => void }) {
+function Shelf({ title, movies, open, seeAll, onMissing }: { title: string; movies: Movie[]; open: (movie: Movie) => void; seeAll: () => void; onMissing?: (id: string) => void }) {
   const drag = useRef<{ id: number; origin: number; scroll: number; lastX: number; lastTime: number; speed: number } | null>(null)
   const moved = useRef(false)
   const [dragging, setDragging] = useState(false)
@@ -430,7 +485,7 @@ function Shelf({ title, movies, open, seeAll }: { title: string; movies: Movie[]
       }}
       className={`relative -ml-1 -mr-(--shelf-gutter) flex select-none items-start gap-2 overflow-x-auto overscroll-x-contain py-1 pl-1 [--shelf-gutter:max(1.5rem,calc(50cqw-600px+1.5rem))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:gap-4 ${dragging ? 'cursor-grabbing [&_button]:cursor-grabbing' : 'cursor-grab [&_button]:cursor-grab'}`}>
       {movies.map(movie => <li key={movie.id} className="w-[30%] min-w-24 shrink-0 last:mr-(--shelf-gutter) sm:w-36 lg:w-44">
-        <MovieCard movie={movie} open={open} compact shape="rail" />
+        <MovieCard movie={movie} open={open} onMissing={onMissing} compact shape="rail" />
       </li>)}
     </ul>
   </section>
@@ -1053,11 +1108,14 @@ export default function App() {
   const [saved, setSaved] = useState<Movie[]>([])
   const [downloads, setDownloads] = useState<Movie[]>([])
   const [live, setLive] = useState<Movie[]>([])
-  const [nextPage, setNextPage] = useState<number | null>(1)
+  const [linkedMovie, setLinkedMovie] = useState<Movie | null>(null)
+  const [hasMore, setHasMore] = useState(true)
   const [apiError, setApiError] = useState(false)
   const [loading, setLoading] = useState(true)
-  const pending = useRef(false)
-  const loadedPages = useRef(new Map<number, boolean>())
+  const pending = useRef<AbortController | null>(null)
+  const loadedPages = useRef(new Map<number, CatalogPage>())
+  const failedArtwork = useRef(new Set<string>())
+  const [missingArtwork, setMissingArtwork] = useState<ReadonlySet<string>>(new Set())
   const main = useRef<HTMLElement>(null)
   const tagInput = useRef<HTMLInputElement>(null)
   const [notice, setNotice] = useState('')
@@ -1069,54 +1127,47 @@ export default function App() {
     return () => window.clearTimeout(timeout)
   }, [])
 
-  async function loadPages(pages: number[], signal?: AbortSignal) {
+  async function loadCatalog() {
     if (pending.current) return
-    pending.current = true
+    const controller = new AbortController()
+    pending.current = controller
     setLoading(true)
     setApiError(false)
     try {
-      const settled = await Promise.allSettled([...new Set(pages)].filter(page => !loadedPages.current.has(page)).map(async page => {
-        const timeout = AbortSignal.timeout(12000)
-        const response = await fetch(`${API}?page=${page}`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
-        if (!response.ok) throw new Error('Catalog request failed')
-        const body: Page = await response.json()
-        if (!Array.isArray(body.data)) throw new Error('Invalid catalog response')
-        return { page, hasNext: !!body.next_page_url, movies: body.data.filter(item => item && typeof item.original_title === 'string' && item.original_title.trim()).map(item => parseMovie(item, page)) }
-      }))
-      if (signal?.aborted) return
-      const items = settled.flatMap(result => {
-        if (result.status !== 'fulfilled') return []
-        loadedPages.current.set(result.value.page, result.value.hasNext)
-        return result.value.movies
+      const error = await fillCatalog(loadedPages.current, failedArtwork.current, controller.signal, (movies, more) => {
+        setLive(movies)
+        setHasMore(more)
       })
-      setLive(previous => [...new Map([...previous, ...items].map(item => [item.id, item])).values()])
-      let next = 1
-      while (loadedPages.current.get(next) === true) next++
-      setNextPage(loadedPages.current.get(next) === false ? null : next)
-      setApiError(settled.some(result => result.status === 'rejected'))
+      if (!controller.signal.aborted) setApiError(error)
     } catch {
-      if (!signal?.aborted) setApiError(true)
+      if (!controller.signal.aborted) setApiError(true)
     } finally {
-      if (!signal?.aborted) { pending.current = false; setLoading(false) }
+      if (pending.current === controller) { pending.current = null; setLoading(false) }
     }
   }
   useEffect(() => {
     const controller = new AbortController()
-    const pageParam = Number(new URLSearchParams(window.location.hash.slice(1)).get('page'))
-    const pages = Number.isInteger(pageParam) && pageParam > 0 && pageParam <= 500 ? [pageParam, ...initialCatalogPages] : initialCatalogPages
-    void loadPages(pages, controller.signal)
-    return () => { controller.abort(); pending.current = false }
+    const params = new URLSearchParams(window.location.hash.slice(1))
+    const page = Number(params.get('page'))
+    const id = params.get('movie')
+    void loadCatalog()
+    if (id?.startsWith('live-') && Number.isInteger(page) && page > catalogBatchSize && page <= 500) {
+      void fetchCatalogPage(page, controller.signal).then(result => {
+        if (!controller.signal.aborted) setLinkedMovie(result.movies.find(item => item.id === id) ?? null)
+      }).catch(() => { /* The regular catalog request can still resolve the link. */ })
+    }
+    return () => { controller.abort(); pending.current?.abort(); pending.current = null }
   }, [])
 
   useEffect(() => {
     const readHash = () => {
       const id = new URLSearchParams(window.location.hash.slice(1)).get('movie')
-      setMovie(id ? [...catalogMovies, ...live].find(item => item.id === id) ?? null : null)
+      setMovie(id ? [...catalogMovies, ...live].find(item => item.id === id) ?? (linkedMovie?.id === id ? linkedMovie : null) : null)
     }
     readHash()
     window.addEventListener('hashchange', readHash)
     return () => window.removeEventListener('hashchange', readHash)
-  }, [live])
+  }, [live, linkedMovie])
 
   const focusPage = () => requestAnimationFrame(() => { window.scrollTo(0, 0); main.current?.focus({ preventScroll: true }) })
   const clearHash = () => { if (window.location.hash.startsWith('#movie=')) history.replaceState(null, '', window.location.pathname + window.location.search) }
@@ -1151,7 +1202,12 @@ export default function App() {
     setClues(previous => previous.filter(item => item !== clue))
     tagInput.current?.focus({ preventScroll: true })
   }
-  const exploreMovies = [continuing[0], ...live, ...catalogMovies.filter(item => !item.id.startsWith('series-') && item.id !== 'wick')]
+  function removeMissingArtwork(id: string) {
+    if (failedArtwork.current.has(id)) return
+    failedArtwork.current.add(id)
+    setMissingArtwork(new Set(failedArtwork.current))
+  }
+  const exploreMovies = catalogWithArtwork(live, missingArtwork)
   const appliedResults = tab === 'explore' ? filterMovies(exploreMovies, clues) : []
   const previewTag = tab === 'explore' ? synonymLookup.get(normalize(query))?.[0] : undefined
   const results = previewTag ? filterMovies(exploreMovies, [...clues, previewTag]) : appliedResults
@@ -1177,13 +1233,14 @@ export default function App() {
     setNotice(`Movie details downloaded for ${item.title}.`)
     setSheet({ title: 'Movie details downloaded', text: 'The JSON file contains the movie details only. This prototype does not download video.' })
   }
-  const liveControls = <div className="space-y-2">
-    {apiError && <p role="status" className="text-sm text-copy">Some movies couldn’t load from JSON Fakery. You can retry or browse the titles already available.</p>}
-    {nextPage !== null && <button disabled={loading} onClick={() => void loadPages([nextPage])} className={`${redButton} disabled:opacity-75`}>{loading ? 'Loading movies…' : apiError ? 'Retry catalog' : 'Load more movies'}</button>}
-  </div>
-  const movieSections = movie ? catalogSections.filter(section => sectionMovies(section, [movie]).some(item => item.id === movie.id)) : []
+  const liveControls = loading || apiError || (hasMore && exploreMovies.length < catalogTarget) ? <div className="space-y-2">
+    {loading && <p role="status" className="text-sm text-copy">Loading the catalog from JSON Fakery… {exploreMovies.length} of {catalogTarget} movies available.</p>}
+    {apiError && <p role="status" className="text-sm text-copy">Some movies couldn’t load from JSON Fakery. Any movies already loaded are still available.</p>}
+    {!loading && (apiError || hasMore) && <button onClick={() => void loadCatalog()} className={redButton}>{apiError ? 'Retry catalog' : 'Load more from JSON Fakery'}</button>}
+  </div> : null
+  const movieSections = movie ? catalogSections.filter(section => section.source !== 'live' && sectionMovies(section, [movie]).some(item => item.id === movie.id)) : []
   const matching = movie?.id === 'avatar' ? related : uniqueMovies([
-    ...movieSections.flatMap(section => sectionMovies(section, live)),
+    ...movieSections.flatMap(section => sectionMovies(section, exploreMovies)),
     ...catalogMovies.filter(item => item.genres?.split(', ').some(genre => movie?.genres?.includes(genre))),
     ...related,
   ].filter(item => normalize(item.title) !== normalize(movie?.title || ''))).slice(0, 8)
@@ -1199,8 +1256,8 @@ export default function App() {
             <h1 className={heading}>{collection.title}</h1>
             {collection.catalog?.id === 'series' && <a className="py-3 font-semi text-sm font-semibold text-mova hover:underline" href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">Posters from TVmaze</a>}
           </div>
-          <MovieGrid movies={collection.catalog ? sectionMovies(collection.catalog, live) : collection.movies} open={open} explore />
-          {collection.catalog?.clues && liveControls}
+          {(collection.catalog?.clues || collection.catalog?.source) && liveControls}
+          <CatalogGrid movies={collection.catalog ? sectionMovies(collection.catalog, exploreMovies) : collection.movies} open={open} onMissing={removeMissingArtwork} />
         </div> :
         tab === 'home' ? <div className="@container animate-dissolve">
           <HomeHero open={open} explore={explore} notify={() => setSheet({ title: 'Notifications', text: 'You’re all caught up. There are no new notifications.' })} />
@@ -1213,7 +1270,10 @@ export default function App() {
                 <button onClick={explore} className="mt-4 min-h-11 rounded-full bg-white px-4 font-title text-sm font-bold text-mova hover:bg-[#fceced]">Let’s Find out</button>
               </aside>}
             </div>)}
-            {catalogSections.map(section => <Shelf key={section.id} title={section.title} movies={sectionMovies(section, live).slice(0, shelfSize)} open={open} seeAll={() => { setCollection({ title: section.title, movies: [], catalog: section }); focusPage() }} />)}
+            {catalogSections.map(section => {
+              const movies = sectionMovies(section, exploreMovies)
+              return movies.length ? <Shelf key={section.id} title={section.title} movies={movies.slice(0, shelfSize)} open={open} onMissing={removeMissingArtwork} seeAll={() => { setCollection({ title: section.title, movies: [], catalog: section }); focusPage() }} /> : null
+            })}
           </div>
         </div> : tab === 'explore' ? <section className={`${pageWidth} animate-dissolve pt-[clamp(42px,16vw,68px)] sm:pt-12`}>
           <header className="mb-6 space-y-1.5 text-center">
@@ -1261,10 +1321,13 @@ export default function App() {
             <h2 className={heading}>{hasFilter ? 'Matching movies' : 'All movies'}</h2>
             <p className="text-sm text-copy" role="status">{results.length} {hasFilter ? (results.length === 1 ? 'match' : 'matches') : (results.length === 1 ? 'movie' : 'movies')}</p>
           </div>
-          <div key={clues.join('|')} className="animate-dissolve">
-            {results.length ? <MovieGrid movies={results} open={open} explore /> : <div className="rounded-xl bg-[#f5f5f5] p-6 text-center"><h3 className={heading}>No matches in the movies loaded so far</h3><p className="mt-2 text-sm text-copy">Try a different word, remove a tag, or load more movies below.</p></div>}
+          {liveControls && <div className="mb-4">{liveControls}</div>}
+          <div key={[...clues, previewTag].join('|')} className="animate-dissolve">
+            {results.length ? <CatalogGrid movies={results} open={open} onMissing={removeMissingArtwork} /> : !loading && <div className="rounded-xl bg-[#f5f5f5] p-6 text-center">
+              <h3 className={heading}>{hasFilter ? 'No matches in the movies loaded so far' : 'No catalog movies available'}</h3>
+              <p className="mt-2 text-sm text-copy">{hasFilter ? 'Try a different word or remove a tag.' : 'Check back when JSON Fakery is available.'}</p>
+            </div>}
           </div>
-          <div className="mt-6">{liveControls}</div>
         </section> : tab === 'profile' ? <GuestProfile saved={saved.length} downloads={downloads.length} go={go} /> :
           <LibraryPage key={tab} kind={tab} movies={tab === 'list' ? saved : downloads} open={open} browse={explore} action={tab === 'list' ? save : download} />}
     </main>
