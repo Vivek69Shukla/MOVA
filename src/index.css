@@ -84,9 +84,10 @@
   --animate-dissolve: dissolve 180ms cubic-bezier(0, 0, .58, 1) both;
   --animate-select-chip: select-chip 150ms linear both;
   --animate-library-lift: library-lift 600ms cubic-bezier(.2,.75,.25,1) both;
-  --animate-splash-mark: splash-mark 820ms cubic-bezier(.22,.75,.25,1) both;
+  --animate-splash-mark: splash-mark 470ms cubic-bezier(.22,.75,.25,1) both;
+  --animate-splash-slide: splash-slide 500ms 390ms cubic-bezier(.22,.75,.25,1) both;
   --animate-splash-trails: splash-trails 1300ms cubic-bezier(.24,.76,.25,1) both;
-  --animate-splash-label: splash-label 420ms 470ms ease-out both;
+  --animate-splash-letters: splash-letters 530ms 480ms cubic-bezier(.22,.75,.25,1) both;
   --animate-splash-exit: splash-exit 1650ms ease-out both;
   --animate-catalog-breathe: catalog-breathe 1.6s ease-in-out infinite;
 }
@@ -113,9 +114,15 @@
   100% { opacity: 0; transform: scale(1.35,1.12); }
 }
 
-@keyframes splash-label {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes splash-slide {
+  from { transform: translateX(39px); }
+  to { transform: translateX(2px); }
+}
+
+@keyframes splash-letters {
+  from { opacity: 0; clip-path: inset(0 100% 0 0); }
+  35% { opacity: 1; }
+  to { opacity: 1; clip-path: inset(0); }
 }
 
 @keyframes splash-exit {
