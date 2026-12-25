@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 @font-face {
   font-family: 'Inter:Semi Bold';
   src: url('https://static.figma.com/font/Inter_1') format('woff2');
@@ -81,6 +83,11 @@
   --color-mova: #e21220;
   --color-ink: #212121;
   --color-copy: #424242;
+  --color-cinema: #0c0c0e;
+  --color-panel: #171719;
+  --color-raised: #232326;
+  --color-edge: #38383d;
+  --color-signal: #ff5964;
   --animate-dissolve: dissolve 180ms cubic-bezier(0, 0, .58, 1) both;
   --animate-select-chip: select-chip 150ms linear both;
   --animate-library-lift: library-lift 600ms cubic-bezier(.2,.75,.25,1) both;
@@ -143,6 +150,12 @@
 }
 
 @layer base {
+  [data-theme='dark'] {
+    color-scheme: dark;
+    --color-ink: #f7f5f5;
+    --color-copy: #c6c2c6;
+  }
+
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
