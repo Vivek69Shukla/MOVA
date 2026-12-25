@@ -131,6 +131,11 @@ const sciencePicks = filmPicks('Science Fiction', [
 const romancePicks = filmPicks('Romance, Drama', [
   ['past-lives', 'Past Lives', '2023', 'k3waqVXSnvCZWfJYNtdamTgTtTA', 'Two childhood friends reunite in New York. Their reunion forms a quiet love triangle with Nora’s husband.'],
   ['challengers', 'Challengers', '2024', 'H6vke7zGiuLsz4v4RPeReb9rsv', 'A tennis coach and two former friends revisit a years-long love triangle on the court.'],
+  ['la-la-land', 'La La Land', '2016', 'uDO8zWDhfWwoFdKS4fzkUJt0Rf0', 'An aspiring actor and a jazz musician fall for each other while trying to build careers in Los Angeles.'],
+  ['pride-prejudice', 'Pride & Prejudice', '2005', 'sGjIvtVvTlWnia2zfJfHz81pZ9Q', 'Elizabeth Bennet and Mr. Darcy have to reconsider their first impressions of each other.'],
+  ['titanic', 'Titanic', '1997', '9xjZS2rlVxm8SFx8kPC3aIGCOYQ', 'A young artist and a woman traveling with her fiancé fall in love aboard the ill-fated ocean liner.'],
+  ['about-time', 'About Time', '2013', 'qK7Ssnrfvrt65F66A1thvehfQg2', 'A young man who can revisit his past discovers that building a life with the woman he loves takes more than getting the timing right.'],
+  ['notting-hill', 'Notting Hill', '1999', 'hHRIf2XHeQMbyRb3HUx19SF5Ujw', 'A London bookseller’s quiet life changes when a famous actor walks into his shop.'],
 ])
 const seriesPicks: Movie[] = ([
   ['severance', 'Severance', '2022', '548/1371406', 'Office workers whose work and personal memories are separated begin to question their employer.'],
@@ -143,10 +148,10 @@ const seriesPicks: Movie[] = ([
 ] satisfies Pick[]).map(([id, title, year, image, overview]) => ({
   id: `series-${id}`, title, year, overview, genres: 'TV Series', poster: `https://static.tvmaze.com/uploads/images/medium_portrait/${image}.jpg`,
 }))
-type CatalogSection = { id: string; title: string; picks: Movie[]; clues?: RegExp; source?: 'live' | 'hindi' }
+type CatalogSection = { id: string; title: string; picks: Movie[]; clues?: RegExp; source?: 'live' }
 const catalogSections: CatalogSection[] = [
   { id: 'live', title: 'Browse the Catalog', picks: [], source: 'live' },
-  { id: 'hindi', title: 'Hindi Movies', picks: [], source: 'hindi' },
+  { id: 'romance', title: 'Romance Movies', picks: romancePicks, clues: /\b(?:romance|romantic (?:comedy|drama|relationship)|love (?:story|triangle)|(?:fall|falls|falling) in love|star crossed lovers)\b/ },
   { id: 'comedy', title: 'Comedy', picks: [matches[3], mood[0], ...comedyPicks, matches[1]], clues: /\b(?:comed(?:y|ies|ian)|hilarious|slapstick|satir(?:e|ical))\b/ },
   { id: 'series', title: 'Top Series This Week', picks: seriesPicks },
   { id: 'action', title: 'Action', picks: [...continuing, weekly[0], mood[1], featured, related[1]], clues: /\b(?:assassins?|mercenar(?:y|ies)|martial arts|gunfights?|special forces|action packed)\b/ },
@@ -163,10 +168,9 @@ const exampleMatches = [
   { movie: makeMovie('dulhe-raja', 'Dulhe Raja', '5e6f16847e0ff78e.png', '6.8', { year: '1998', runtime: '2h 40m', language: 'hi', genres: 'Comedy', overview: 'A food-stall owner clashes with a hotelier.', cast: [actor('Govinda')] }), reason: 'Govinda + over-the-top rivalry.', percent: 84 },
   { movie: makeMovie('hum-aapke', 'Hum Aapke Hain Koun..!', '92e078b2160aecb4.png', '7.5', { year: '1994', runtime: '3h 19m', language: 'hi', genres: 'Comedy, Family, Romance', overview: 'A wedding brings two families together.', cast: [actor('Madhuri Dixit')] }), reason: 'Madhuri + lighthearted family romance.', percent: 77 },
 ]
-const catalogMovies = uniqueMovies([...localMovies, ...catalogSections.flatMap(section => section.picks), ...romancePicks, ...exampleMatches.map(match => match.movie)])
+const catalogMovies = uniqueMovies([...localMovies, ...catalogSections.flatMap(section => section.picks), ...exampleMatches.map(match => match.movie)])
 const sectionMovies = (section: CatalogSection, live: Movie[]) => {
   if (section.source === 'live') return live
-  if (section.source === 'hindi') return live.filter(movie => movie.language === 'hi')
   const matcher = section.clues
   return uniqueMovies([...live.filter(movie => matcher?.test(normalize(`${movie.title} ${movie.overview || ''}`))), ...section.picks])
 }
