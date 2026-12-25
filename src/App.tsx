@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
+import { makeExploreIndex, searchEntries, searchKey, suggestExploreTags, tagKey, tagLabel } from './exploreSearch'
 
 const asset = (file: string) => `/assets/${file}`
 const normalize = (text: string) => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
@@ -22,7 +23,7 @@ type Person = { name: string; role: string; image?: string }
 type Movie = {
   id: string; title: string; poster?: string; backdrop?: string; score?: string; overview?: string
   year?: string; runtime?: string; genres?: string; clues?: string[]; cast?: Person[]; language?: string; catalogPage?: number
-  popularity?: number
+  popularity?: number; releaseDate?: string
 }
 
 const makeMovie = (id: string, title: string, poster: string, score?: string, extras: Partial<Movie> = {}): Movie =>
@@ -198,9 +199,9 @@ function parseMovie(record: MovieRecord, catalogPage: number): Movie {
     id: `live-${record.movie_id || record.id}`, title: record.original_title, overview: record.overview,
     poster: tmdbImage(record.poster_path, 'w500'), backdrop: tmdbImage(record.backdrop_path, 'w780'),
     score: record.vote_average && Number.isFinite(Number(record.vote_average)) ? Number(record.vote_average).toFixed(1) : undefined,
-    year: record.release_date?.match(/\b\d{4}\b/)?.[0], language: record.original_language, catalogPage,
+    year: record.release_date?.match(/^\d{4}/)?.[0], releaseDate: record.release_date?.match(/^\d{4}-\d{2}-\d{2}/)?.[0], language: record.original_language, catalogPage,
     popularity: record.popularity == null ? undefined : Number(record.popularity) || 0,
-    cast: record.casts?.filter(person => person.name).slice(0, 8).map(person => ({ name: person.name, role: person.character || 'Cast', image: safeImage(person.profile_path) })),
+    cast: record.casts?.filter(person => person?.name).map(person => ({ name: person.name, role: person.character || 'Cast', image: safeImage(person.profile_path) })),
   }
 }
 
@@ -261,10 +262,11 @@ async function fillCatalog(loaded: Map<number, CatalogPage>, failed: ReadonlySet
 }
 
 function Icon({ name }: { name: keyof typeof icons }) {
-  return <img aria-hidden="true" alt="" className="shrink-0" src={asset(icons[name])} />
+  const lightOnDark = ['home', 'explore', 'list', 'downloads', 'profile', 'field', 'searchClose', 'assistantMic', 'sendIdle', 'historyArrow', 'share'].includes(name)
+  return <img aria-hidden="true" alt="" className={`shrink-0 ${lightOnDark ? 'dark:brightness-0 dark:invert' : ''}`} src={asset(icons[name])} />
 }
 function PosterPlaceholder() {
-  return <span aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden bg-[radial-gradient(circle_at_24%_20%,#fff5db,transparent_55%),linear-gradient(145deg,#fff5f1,#f7edf9)]">
+  return <span aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden bg-[radial-gradient(circle_at_24%_20%,#fff5db,transparent_55%),linear-gradient(145deg,#fff5f1,#f7edf9)] dark:bg-[radial-gradient(circle_at_24%_20%,#3a1920,transparent_65%),linear-gradient(145deg,#20171d,#171719)]">
     <svg viewBox="0 0 120 94" fill="none" className="h-auto max-h-[86%] w-[70%] max-w-36">
       <path d="M17 26c4 0 6-2 6-6 0 4 2 6 6 6-4 0-6 2-6 6 0-4-2-6-6-6Z" fill="#ffd989" stroke="#855222" strokeWidth="1.4" />
       <path d="M93 19v10m-5-5h10M104 65v9m-4.5-4.5h9" stroke="#ab659b" strokeWidth="2" strokeLinecap="round" />
@@ -298,10 +300,10 @@ function Artwork({ src, alternate, onMissing, label, className = '', lazy = fals
         setFailed(previous => [...previous, current])
         if (![src, alternate].some(url => url && url !== current && !failed.includes(url))) onMissing?.()
       }} /> :
-      <span className="absolute inset-x-1 bottom-1 line-clamp-2 rounded-md bg-[#fff9f7] px-1.5 py-1 text-center font-title text-sm leading-tight font-bold text-ink">{label}</span>}
+      <span className="absolute inset-x-1 bottom-1 line-clamp-2 rounded-md bg-[#fff9f7] px-1.5 py-1 text-center font-title text-sm leading-tight font-bold text-ink dark:bg-panel">{label}</span>}
   </span>
 }
-const iconButton = 'grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/10'
+const iconButton = 'grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/10 dark:hover:bg-white/15'
 const redButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-mova px-4 font-title text-sm font-bold text-white transition-colors hover:bg-[#bd0f1b]'
 const heading = 'font-title text-xl leading-6 font-bold'
 const pageWidth = 'mx-auto w-full max-w-[1200px] px-6'
@@ -314,11 +316,22 @@ const tabs = [
 ] as const
 type Tab = typeof tabs[number]['id']
 
+function ThemeToggle({ dark, toggle }: { dark: boolean; toggle: () => void }) {
+  return <button type="button" role="switch" aria-checked={dark} aria-label="Dark mode" title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+    onClick={toggle} className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full border border-current/25 bg-current/5 px-3 text-sm font-semibold transition-colors hover:bg-current/10 focus-visible:outline-2 dark:border-signal/45 dark:bg-[#2b1519] dark:text-signal dark:hover:bg-[#401c23]">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5 shrink-0">
+      {dark ? <path d="M20.8 14.1A8.9 8.9 0 0 1 9.9 3.2a9 9 0 1 0 10.9 10.9Z" /> :
+        <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4" /></>}
+    </svg>
+    <span className="hidden sm:inline">Dark mode</span>
+  </button>
+}
+
 function Navigation({ tab, navigate }: { tab: Tab; navigate: (tab: Tab) => void }) {
-  return <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-20 border-t border-[#f1f1f1] bg-white pb-[env(safe-area-inset-bottom)]">
+  return <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-20 border-t border-[#f1f1f1] bg-white pb-[env(safe-area-inset-bottom)] dark:border-edge dark:bg-[#111113]">
     <div className="mx-auto grid max-w-[680px] grid-cols-5 px-3 sm:px-6">
       {tabs.map(item => <button key={item.id} aria-current={item.id === tab ? 'page' : undefined} onClick={() => navigate(item.id)}
-        className={`flex min-h-[68px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-2 font-semi text-[10px] leading-[14px] font-semibold transition-colors hover:bg-[#f8f8f8] sm:text-sm ${item.id === tab ? 'text-mova' : 'text-[#666]'}`}>
+        className={`flex min-h-[68px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-2 font-semi text-xs leading-[14px] font-semibold transition-colors hover:bg-[#f8f8f8] sm:text-sm dark:hover:bg-raised ${item.id === tab ? 'text-mova dark:bg-[#251316] dark:text-signal' : 'text-[#666] dark:text-copy'}`}>
         <Icon name={item.id === tab ? item.active : item.icon} />{item.text}
       </button>)}
     </div>
@@ -339,14 +352,14 @@ function MovieCard({ movie, open, compact = false, shape = 'result', onMissing }
     </span>
     {explore ? <span className="mt-3 block">
       <span className="flex min-w-0 items-center justify-between gap-2">
-        <span title={movie.title} className="min-w-0 truncate font-title text-lg leading-[22px] font-bold text-black">{movie.title}</span>
-        <span className="shrink-0 whitespace-nowrap font-[family-name:var(--font-medium)] text-xs leading-[18px] font-[500] tracking-[.02em] text-mova">{sample?.runtime || movie.runtime || 'Runtime TBA'}</span>
+        <span title={movie.title} className="min-w-0 truncate font-title text-lg leading-[22px] font-bold text-ink">{movie.title}</span>
+        <span className="shrink-0 whitespace-nowrap font-[family-name:var(--font-medium)] text-xs leading-[18px] font-[500] tracking-[.02em] text-mova dark:text-signal">{sample?.runtime || movie.runtime || 'Runtime TBA'}</span>
       </span>
       <span className="mt-1 block truncate font-[family-name:var(--font-medium)] text-xs leading-[18px] font-[500] tracking-[.02em] text-copy">{sample?.overview || movie.overview?.trim() || 'Synopsis coming soon.'}</span>
     </span> : !compact && <span className="mt-3 block">
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span className="font-title text-lg leading-[22px] font-bold text-black">{movie.title}</span>
-        {movie.runtime && <span className="text-xs leading-[18px] text-mova">{movie.runtime}</span>}
+        <span className="font-title text-lg leading-[22px] font-bold text-ink">{movie.title}</span>
+        {movie.runtime && <span className="text-xs leading-[18px] text-mova dark:text-signal">{movie.runtime}</span>}
       </span>
       {movie.overview && <span className="mt-1 block line-clamp-2 text-xs leading-[18px] tracking-[.02em] text-copy md:text-sm md:leading-5">{movie.overview}</span>}
     </span>}
@@ -368,15 +381,15 @@ function CatalogSkeleton({ shelf = false }: { shelf?: boolean }) {
         <PosterPlaceholder />
       </div>
       {!shelf && <div className="mt-3 space-y-2 motion-safe:animate-catalog-breathe">
-        <div className="h-4 w-3/4 rounded-full bg-[#ecddd9]" /><div className="h-3 w-1/2 rounded-full bg-[#f3e7e3]" />
+        <div className="h-4 w-3/4 rounded-full bg-[#ecddd9] dark:bg-edge" /><div className="h-3 w-1/2 rounded-full bg-[#f3e7e3] dark:bg-raised" />
       </div>}
     </div>)}
   </div>
 }
 function CatalogLoading({ count, compact = false }: { count: number; compact?: boolean }) {
-  return <div role="status" className="flex items-center gap-3 rounded-xl border border-[#eedad8] bg-[#fff6f3] px-4 py-3 text-sm">
+  return <div role="status" className="flex items-center gap-3 rounded-xl border border-[#eedad8] bg-[#fff6f3] px-4 py-3 text-sm dark:border-edge dark:bg-panel">
     <span aria-hidden="true" className="size-5 shrink-0 rounded-full border-2 border-[#e5b6bd] border-t-[#a81132] motion-safe:animate-spin" />
-    <div><p className="font-title font-bold text-[#712433]">{count ? 'Loading more movies…' : 'Loading movies…'}</p>
+    <div><p className="font-title font-bold text-[#712433] dark:text-ink">{count ? 'Loading more movies…' : 'Loading movies…'}</p>
       {!compact && <p className="text-copy">{count ? `${count} of ${catalogTarget} movies available.` : 'Getting the catalog ready.'}</p>}
     </div>
   </div>
@@ -390,7 +403,7 @@ function CatalogGrid({ movies, open, onMissing }: { movies: Movie[]; open: (movi
     </button>}
   </>
 }
-function HomeHero({ catalog, open, explore, notify }: { catalog: Movie[]; open: (movie: Movie) => void; explore: () => void; notify: () => void }) {
+function HomeHero({ catalog, open, explore, notify, themeControl }: { catalog: Movie[]; open: (movie: Movie) => void; explore: () => void; notify: () => void; themeControl: ReactNode }) {
   const [lineup, setLineup] = useState(heroMovies)
   const [index, setIndex] = useState(0)
   const [autoplay, setAutoplay] = useState<boolean | null>(null)
@@ -456,18 +469,20 @@ function HomeHero({ catalog, open, explore, notify }: { catalog: Movie[]; open: 
       step(event.key === 'ArrowLeft' ? -1 : 1)
     }}
     onDragStart={event => event.preventDefault()}
-    className={`relative isolate mx-auto flex min-h-[360px] max-w-[1200px] touch-pan-y select-none flex-col justify-between overflow-hidden bg-[#201d18] text-white sm:min-h-[400px] sm:rounded-b-2xl lg:min-h-[455px] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}>
+    className={`relative isolate mx-auto flex min-h-[360px] max-w-[1200px] touch-pan-y select-none flex-col justify-between overflow-hidden bg-[#201d18] text-white sm:min-h-[400px] sm:rounded-b-2xl lg:min-h-[455px] dark:bg-cinema ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}>
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
       <div key={active.id} className="absolute inset-0 motion-safe:animate-dissolve">
         <Artwork src={active.backdrop || active.poster} alternate={active.poster} label={active.title} absolute className="inset-0 h-full w-full object-cover object-[center_28%] sm:left-auto sm:w-[79%] lg:w-[72%]" />
       </div>
       <div className="absolute inset-0 bg-[linear-gradient(0deg,#15120f_0%,#15120fee_22%,#15120f16_68%,#15120fb8_100%)] sm:bg-[linear-gradient(90deg,#201d18_8%,#201d18ef_27%,#201d1826_76%),linear-gradient(0deg,#15120fcf,transparent_58%,#15120f5e)]" />
+      <div className="absolute inset-0 hidden bg-[linear-gradient(0deg,#0c0c0e_1%,#0c0c0ee8_27%,#0c0c0e17_68%,#0c0c0ee0)] sm:bg-[linear-gradient(90deg,#0c0c0e_10%,#0c0c0ecf_33%,transparent_78%),linear-gradient(0deg,#0c0c0e,transparent_65%,#0c0c0ed4)] dark:block" />
     </div>
     <header className="flex items-center justify-between px-5 pt-[clamp(24px,10vw,56px)] sm:px-10 sm:pt-6">
       <button type="button" aria-label="MOVA: Refresh featured movies" title="Refresh featured movies" onClick={refreshHero} className={`${iconButton} -ml-1.5 hover:bg-white/20`}>
         <Icon name="mark" />
       </button>
-      <div className="flex gap-1">
+      <div className="flex items-center gap-1 sm:gap-2">
+        {themeControl}
         <button aria-label="Search movies" onClick={explore} className={`${iconButton} hover:bg-white/20`}><Icon name="search" /></button>
         <button aria-label="Notifications" onClick={notify} className={`${iconButton} hover:bg-white/20`}><Icon name="bell" /></button>
       </div>
@@ -475,7 +490,7 @@ function HomeHero({ catalog, open, explore, notify }: { catalog: Movie[]; open: 
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-3 px-5 pb-5 sm:gap-6 sm:px-10 sm:pb-8">
       <div className="min-w-0 space-y-2.5">
         <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
-          <span className="rounded-full bg-black/70 px-2.5 py-1">Featured</span>
+          <span className="rounded-full bg-black/70 px-2.5 py-1 dark:bg-[#a90f22] dark:tracking-wide">Featured</span>
           <span className="tabular-nums">{String(index + 1).padStart(2, '0')} / {String(lineup.length).padStart(2, '0')}</span>
         </div>
         <div aria-live={!rotates || hovered || focused || dragging ? 'polite' : 'off'} aria-atomic="true" className="space-y-1">
@@ -493,7 +508,7 @@ function HomeHero({ catalog, open, explore, notify }: { catalog: Movie[]; open: 
       <ul aria-label="Choose a featured movie" className="grid gap-1 rounded-xl bg-black/65 p-1.5">
         {lineup.map((movie, position) => <li key={movie.id}>
           <button type="button" onClick={() => setIndex(position)} aria-label={`Show ${movie.title}`} aria-current={position === index ? 'true' : undefined}
-            className={`relative block h-11 w-12 rounded-md border-2 bg-[#26221e] hover:border-white sm:h-[50px] sm:w-[68px] ${position === index ? 'border-white ring-1 ring-white' : 'border-transparent'}`}>
+            className={`relative block h-11 w-12 rounded-md border-2 bg-[#26221e] hover:border-white sm:h-[50px] sm:w-[68px] ${position === index ? 'border-white ring-1 ring-white dark:border-signal dark:ring-signal' : 'border-transparent'}`}>
             <Artwork src={movie.poster || movie.backdrop} alternate={movie.backdrop} label={movie.title} className="size-full rounded-sm object-cover object-[center_25%]" />
           </button>
         </li>)}
@@ -545,7 +560,7 @@ function Shelf({ title, movies, open, seeAll, onMissing }: { title: string; movi
   return <section className="min-w-0" aria-labelledby={`${railId}-title`}>
     <div className="mb-3 flex items-center justify-between gap-2">
       <h2 id={`${railId}-title`} className={heading}>{title}</h2>
-      <button onClick={seeAll} aria-label={`See all: ${title}`} className="min-h-11 shrink-0 rounded font-title text-sm font-bold text-mova hover:underline">See all</button>
+      <button onClick={seeAll} aria-label={`See all: ${title}`} className="min-h-11 shrink-0 rounded font-title text-sm font-bold text-mova hover:underline dark:text-signal">See all</button>
     </div>
     <ul id={railId} aria-label={title} tabIndex={0}
       onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={event => dragEnd(event, true)} onPointerCancel={event => dragEnd(event)}
@@ -567,6 +582,25 @@ function Shelf({ title, movies, open, seeAll, onMissing }: { title: string; movi
 }
 
 type Sheet = { title: string; text?: string; movie?: Movie; video?: string; rating?: string }
+type Collection = { title: string; movies: Movie[]; catalog?: CatalogSection }
+type MovaRoute = { depth: number; tab: Tab; collection?: Collection; assistant?: boolean; movieId?: string; hash?: string; sheet?: Sheet }
+const homeRoute: MovaRoute = { depth: 0, tab: 'home' }
+const activeRoute = (history: History) => (history.state as { movaRoute?: MovaRoute } | null)?.movaRoute
+function startMovaHistory(history: History, hash: string) {
+  const savedRoute = activeRoute(history)
+  if (savedRoute && (savedRoute.hash ?? '') === hash) return savedRoute
+  const movieId = new URLSearchParams(hash.slice(1)).get('movie')
+  if (!movieId) {
+    history.replaceState({ ...history.state, movaRoute: homeRoute }, '')
+    return homeRoute
+  }
+  // A shared movie link still needs a Home entry behind it for Back.
+  history.replaceState({ ...history.state, movaRoute: homeRoute }, '', '#')
+  const detail: MovaRoute = { ...homeRoute, depth: 1, movieId, hash }
+  history.pushState({ movaRoute: detail }, '', hash)
+  return detail
+}
+
 function Dialog({ sheet, close, children }: { sheet: Sheet | null; close: () => void; children?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -574,15 +608,15 @@ function Dialog({ sheet, close, children }: { sheet: Sheet | null; close: () => 
     if (sheet && element && !element.open) element.showModal()
     if (!sheet && element?.open) element.close()
   }, [sheet])
-  return <dialog ref={dialog} aria-labelledby="dialog-title" onCancel={close} onClick={event => { if (event.target === event.currentTarget) close() }}
-    className="m-auto max-h-[90dvh] w-[calc(100%-32px)] max-w-xl rounded-2xl text-ink backdrop:bg-black/55">
+  return <dialog ref={dialog} aria-labelledby="dialog-title" onCancel={event => { event.preventDefault(); close() }} onClick={event => { if (event.target === event.currentTarget) close() }}
+    className="m-auto max-h-[90dvh] w-[calc(100%-32px)] max-w-xl rounded-2xl bg-white text-ink backdrop:bg-black/55 dark:border dark:border-edge dark:bg-panel">
     {sheet && <div className="animate-dissolve space-y-4 p-6">
       <header className="flex items-center justify-between gap-2">
         <h2 id="dialog-title" className={heading}>{sheet.title}</h2>
         <button className={iconButton} onClick={close} aria-label="Close dialog"><span aria-hidden="true" className="text-2xl">×</span></button>
       </header>
       {sheet.text && <p className="text-sm text-copy">{sheet.text}</p>}
-      {sheet.rating && <p className="font-title text-3xl font-bold text-mova">{sheet.rating} / 10</p>}
+      {sheet.rating && <p className="font-title text-3xl font-bold text-mova dark:text-signal">{sheet.rating} / 10</p>}
       {sheet.video && <iframe title={sheet.title} src={`https://www.youtube-nocookie.com/embed/${sheet.video}`} allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="aspect-video w-full rounded-xl bg-black" />}
       {sheet.movie && <a className={redButton} href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${sheet.movie.title} official trailer`)}`} target="_blank" rel="noreferrer">Find an official trailer</a>}
       {children}
@@ -605,7 +639,7 @@ function Detail({ movie, back, open, saved, toggleSave, download, show, suggesti
   const detailTabs = isAvatar ? ['Trailers', 'More Like This'] : ['Details', 'Trailers', 'More Like This']
   const detailFacts = [
     ['Format', isSeries ? 'TV series' : 'Movie'],
-    ['Release year', movie.year || 'Not listed'],
+    ['Release date', movie.releaseDate || movie.year || 'Not listed'],
     ['Genre', movie.genres || 'Not listed'],
     ['Runtime', movie.runtime || 'Not listed'],
     ['Rating', movie.score ? `${movie.score} / 10` : 'Not yet rated'],
@@ -623,7 +657,7 @@ function Detail({ movie, back, open, saved, toggleSave, download, show, suggesti
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2">
         <h1 className="min-w-0 flex-1 font-title text-2xl leading-[29px] font-bold">{movie.title}</h1>
         <div className="flex">
-          <button aria-pressed={saved} aria-label={saved ? 'Remove from My List' : 'Save to My List'} onClick={toggleSave} className={`${iconButton} ${saved ? 'bg-[#fceced]' : ''}`}><Icon name="bookmark" /></button>
+          <button aria-pressed={saved} aria-label={saved ? 'Remove from My List' : 'Save to My List'} onClick={toggleSave} className={`${iconButton} ${saved ? 'bg-[#fceced] dark:bg-[#38191e]' : ''}`}><Icon name="bookmark" /></button>
           <button aria-label="Share movie" className={iconButton} onClick={async () => {
             const url = new URL(window.location.href)
             url.hash = movieHash(movie)
@@ -633,53 +667,53 @@ function Detail({ movie, back, open, saved, toggleSave, download, show, suggesti
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2.5">
-        {movie.score && <button aria-label={`${movie.score} out of 10 rating`} onClick={() => show({ title: 'Movie rating', rating: movie.score })} className="flex min-h-11 items-center gap-2 rounded text-xs text-mova"><Icon name="star" />{movie.score}<Icon name="chevron" /></button>}
+        {movie.score && <button aria-label={`${movie.score} out of 10 rating`} onClick={() => show({ title: 'Movie rating', rating: movie.score })} className="flex min-h-11 items-center gap-2 rounded text-xs text-mova dark:text-signal"><Icon name="star" />{movie.score}<Icon name="chevron" /></button>}
         {movie.year && <span className="font-semi text-sm font-semibold text-copy">{movie.year}</span>}
-        {metadata.map(label => <button key={label} aria-pressed={selected.includes(label)} onClick={() => setSelected(value => value.includes(label) ? value.filter(item => item !== label) : [...value, label])} className={`flex min-h-11 items-center rounded-md font-semi text-[10px] font-semibold ${selected.includes(label) ? 'text-white' : 'text-mova'}`}>
+        {metadata.map(label => <button key={label} aria-pressed={selected.includes(label)} onClick={() => setSelected(value => value.includes(label) ? value.filter(item => item !== label) : [...value, label])} className={`flex min-h-11 items-center rounded-md font-semi text-xs font-semibold ${selected.includes(label) ? 'text-white' : 'text-mova dark:text-signal'}`}>
           <span className={`rounded-md border border-mova px-2.5 py-2 ${selected.includes(label) ? 'animate-select-chip' : ''}`}>{label}</span>
         </button>)}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:max-w-[470px]">
         <button onClick={trailerAction} className={`${redButton} font-semi text-base font-semibold`}><Icon name="play" />{isAvatar ? 'Play' : 'Watch trailer'}</button>
-        <button onClick={download} className="flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-mova px-2 font-semi text-base font-semibold text-mova transition-colors hover:bg-[#fceced]"><Icon name="download" />Download</button>
+        <button onClick={download} className="flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-mova px-2 font-semi text-base font-semibold text-mova transition-colors hover:bg-[#fceced] dark:text-signal dark:hover:bg-[#38191e]"><Icon name="download" />Download</button>
       </div>
       <div className="mt-5 space-y-1 text-xs leading-[18px] tracking-[.02em] md:max-w-3xl md:text-sm md:leading-5">
         {movie.genres && <p>Genre: {movie.genres}{isAvatar ? ', ...' : ''}</p>}
-        <p className="text-copy">{!expanded && overview.length > 152 ? `${overview.slice(0, 152).replace(/\s+\S*$/, '')}…` : overview}{overview.length > 152 && <> <button aria-expanded={expanded} onClick={() => setExpanded(x => !x)} className="rounded text-mova hover:underline">{expanded ? 'View Less' : 'View More'}</button></>}</p>
+        <p className="text-copy">{!expanded && overview.length > 152 ? `${overview.slice(0, 152).replace(/\s+\S*$/, '')}…` : overview}{overview.length > 152 && <> <button aria-expanded={expanded} onClick={() => setExpanded(x => !x)} className="rounded text-mova hover:underline dark:text-signal">{expanded ? 'View Less' : 'View More'}</button></>}</p>
       </div>
       {!!movie.cast?.length && <ul aria-label="Cast and crew" className="mt-7 -mr-6 flex gap-5 overflow-x-auto pb-2 pr-6 sm:mr-0">
-        {movie.cast.map(person => <li key={person.name} className="flex shrink-0 items-center gap-3">
+        {movie.cast.slice(0, 8).map(person => <li key={person.name} className="flex shrink-0 items-center gap-3">
           <Artwork key={person.image} src={person.image} label={person.name.slice(0, 1)} className="size-10 rounded-full object-cover" />
           <div className="max-w-[76px] text-[10px] leading-3 md:max-w-[112px] md:text-sm md:leading-4"><p className="max-w-[9ch] font-title font-bold">{person.name}</p><p className="mt-1 font-semi font-semibold text-copy">{person.role}</p></div>
         </li>)}
       </ul>}
-      <div role="tablist" aria-label="Movie extras" className="mt-3 flex border-b-2 border-[#ededed]">
+      <div role="tablist" aria-label="Movie extras" className="mt-3 flex border-b-2 border-[#ededed] dark:border-edge">
         {detailTabs.map((label, index) => <button key={label} id={`extra-${index}`} role="tab" aria-selected={tab === label} aria-controls="extras" tabIndex={tab === label ? 0 : -1} onClick={() => setTab(label)} onKeyDown={event => {
           if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
             event.preventDefault()
             const next = event.key === 'Home' ? 0 : event.key === 'End' ? detailTabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + detailTabs.length) % detailTabs.length
             setTab(detailTabs[next]); document.getElementById(`extra-${next}`)?.focus()
           }
-        }} className={`relative min-h-[53px] flex-1 rounded font-semi text-base font-semibold ${tab === label ? 'text-mova after:absolute after:inset-x-0 after:-bottom-0.5 after:h-1 after:rounded-full after:bg-mova' : 'text-copy'}`}>{label}</button>)}
+        }} className={`relative min-h-[53px] flex-1 rounded font-semi text-base font-semibold ${tab === label ? 'text-mova after:absolute after:inset-x-0 after:-bottom-0.5 after:h-1 after:rounded-full after:bg-mova dark:text-signal' : 'text-copy'}`}>{label}</button>)}
       </div>
       <div id="extras" role="tabpanel" aria-labelledby={`extra-${detailTabs.indexOf(tab)}`} className="pt-6">
         <div key={tab} className="animate-dissolve">
           {tab === 'Details' ? <section aria-label={`About ${movie.title}`} className="space-y-5">
             <h2 className={heading}>About this {isSeries ? 'series' : 'movie'}</h2>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-5 rounded-xl bg-neutral-100 p-4 sm:grid-cols-3 sm:p-5">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-5 rounded-xl bg-neutral-100 p-4 sm:grid-cols-3 sm:p-5 dark:bg-panel">
               {detailFacts.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-sm text-copy">{label}</dt><dd className="mt-1 font-semi text-base font-semibold">{value}</dd></div>)}
             </dl>
             <div className="flex flex-wrap gap-3">
               <button aria-pressed={saved} onClick={toggleSave} className={redButton}>{saved ? 'Remove from My List' : 'Add to My List'}</button>
-              <button onClick={() => setTab('More Like This')} className="min-h-11 rounded-full border border-mova px-4 font-semi text-sm font-semibold text-mova hover:bg-[#fceced]">Explore related titles</button>
+              <button onClick={() => setTab('More Like This')} className="min-h-11 rounded-full border border-mova px-4 font-semi text-sm font-semibold text-mova hover:bg-[#fceced] dark:text-signal dark:hover:bg-[#38191e]">Explore related titles</button>
             </div>
           </section> : tab === 'More Like This' ? <MovieGrid movies={suggestions} open={open} similar /> : isAvatar ?
-            <div className="grid gap-3 md:grid-cols-2">{trailers.map(trailer => <button key={trailer.title} onClick={() => show({ title: trailer.title, video: trailer.video, movie })} className="flex items-center gap-5 rounded-xl text-left transition-colors hover:bg-[#f7f7f7]">
+            <div className="grid gap-3 md:grid-cols-2">{trailers.map(trailer => <button key={trailer.title} onClick={() => show({ title: trailer.title, video: trailer.video, movie })} className="flex items-center gap-5 rounded-xl text-left transition-colors hover:bg-[#f7f7f7] dark:hover:bg-panel">
               <span className="relative grid aspect-[150/113] w-[min(42%,150px)] shrink-0 place-items-center overflow-hidden rounded-xl">
                 <Artwork src={asset(trailer.image)} label={trailer.title} absolute className="inset-0 size-full object-cover" />
                 <span className="relative"><Icon name="bigPlay" /></span>
               </span>
-              <span className="flex flex-col items-start gap-3"><span className="font-title text-lg leading-[22px] font-bold">{trailer.title}</span><span className="font-semi text-sm font-semibold text-copy">{trailer.duration}</span>{trailer.update && <span className="rounded-md bg-[#fceced] px-2.5 py-1.5 font-semi text-[10px] font-semibold text-mova">Update</span>}</span>
+              <span className="flex flex-col items-start gap-3"><span className="font-title text-lg leading-[22px] font-bold">{trailer.title}</span><span className="font-semi text-sm font-semibold text-copy">{trailer.duration}</span>{trailer.update && <span className="rounded-md bg-[#fceced] px-2.5 py-1.5 font-semi text-xs font-semibold text-mova dark:bg-[#38191e] dark:text-signal">Update</span>}</span>
             </button>)}</div> : <button className={redButton} onClick={trailerAction}><Icon name="play" />Find a trailer</button>}
         </div>
       </div>
@@ -687,108 +721,7 @@ function Detail({ movie, back, open, saved, toggleSave, download, show, suggesti
   </article>
 }
 
-const tagSynonyms = [
-  ['Home', 'House', 'Ghar', 'घर', 'Homes', 'Houses'],
-  ['Comedy', 'Funny', 'Humor', 'Humour'],
-  ['Romance', 'Love', 'Romantic', 'Pyaar', 'Pyar', 'प्यार'],
-  ['Ghosts', 'Ghost', 'Bhoot', 'भूत'],
-  ['Science Fiction', 'Sci-fi', 'Scifi'],
-  ['Family', 'Parivaar', 'Parivar', 'परिवार'],
-  ['Mystery', 'Mysteries', 'Rahasya', 'रहस्य'],
-] as const
-const synonymLookup = new Map(tagSynonyms.flatMap(group => group.map(alias => [normalize(alias), group] as const)))
-const tagKey = (tag: string) => normalize(synonymLookup.get(normalize(tag))?.[0] ?? tag)
-
-function filterMovies(movies: Movie[], tags: string[]) {
-  const needles = tags.map(normalize).filter(Boolean).map(tag => (synonymLookup.get(tag) ?? [tag]).map(alias => ` ${normalize(alias)} `))
-  return uniqueMovies(movies.filter(movie => {
-    if (!needles.length) return true
-    const fields = [movie.overview, exploreCardSamples[movie.id]?.overview, movie.title, movie.genres, movie.year, movie.language === 'hi' ? 'Hindi' : undefined, ...((movie.cast ?? []).flatMap(person => [person.name, person.role]))]
-      .filter((value): value is string => !!value)
-      .map(value => ` ${normalize(value)} `)
-    return needles.every(aliases => aliases.some(needle => fields.some(field => field.includes(needle))))
-  }))
-}
-
-const tagGroups = [
-  ['Two couples', 'Love Triangle', 'Romance', 'Marriage'],
-  ['Ghosts', 'Ghost', 'Haunted', 'Supernatural', 'Paranormal'],
-  ['Science Fiction', 'Space', 'Time travel', 'Spaceship', 'Dystopian'],
-  ['Action', 'Assassin', 'Sniper', 'Martial arts'],
-  ['Thriller', 'Mystery', 'Serial killer', 'Conspiracy'],
-  ['Comedy', 'Family', 'Adventure', 'Animation'],
-  ['Home', 'Family', 'Neighborhood'],
-]
-const popularTags = ['Hindi', 'Comedy', 'Action', 'Ghosts', 'Science Fiction', 'Romance']
 const normalizeDisplay = (tag: string) => tag.replace(/^./u, letter => letter.toUpperCase())
-
-function spellingDistance(from: string, to: string) {
-  const rows = [Array.from({ length: to.length + 1 }, (_, j) => j)]
-  for (let i = 1; i <= from.length; i++) {
-    const row = [i]
-    for (let j = 1; j <= to.length; j++) {
-      row[j] = Math.min(row[j - 1] + 1, rows[i - 1][j] + 1, rows[i - 1][j - 1] + Number(from[i - 1] !== to[j - 1]))
-      if (i > 1 && j > 1 && from[i - 1] === to[j - 2] && from[i - 2] === to[j - 1]) row[j] = Math.min(row[j], rows[i - 2][j - 2] + 1)
-    }
-    rows.push(row)
-  }
-  return rows[from.length][to.length]
-}
-
-function suggestTags(movies: Movie[], applied: string[], query: string) {
-  const input = normalize(query)
-  const excluded = new Set(applied.map(tagKey))
-  const tagCount = new Map<string, number>()
-  const count = (tag: string) => {
-    const key = tagKey(tag)
-    if (!tagCount.has(key)) tagCount.set(key, filterMovies(movies, [tag]).length)
-    return tagCount.get(key) ?? 0
-  }
-  const available = (tag: string) => !excluded.has(tagKey(tag)) && count(tag) > 0
-  const intent = /^two lovers (?:in|on) (?:one|a) movie$/.test(input)
-  if (intent) {
-    const tags = tagGroups[0].slice(0, 2).filter(available)
-    if (tags.length) return { correction: tags.includes('Two couples') ? 'Two couples' : undefined, rows: tags.map(tag => ({ tag, count: count(tag) })) }
-  }
-  const dictionary = new Map<string, string>()
-  function remember(value: string) {
-    const key = normalize(value)
-    if (key.length > 2 && !dictionary.has(key)) dictionary.set(key, value.trim())
-  }
-  tagGroups.flat().forEach(remember)
-  tagSynonyms.flat().forEach(remember)
-  const directMatches = input ? filterMovies(movies, [input]) : []
-  if (input) movies.forEach(movie => {
-    remember(movie.title)
-    movie.genres?.split(',').forEach(remember)
-    if (!input.includes(' ')) {
-      const words = normalize(`${movie.title} ${movie.overview || ''}`).split(' ')
-      words.filter(word => word.length >= 4 && word[0] === input[0] && Math.abs(word.length - input.length) <= 2).forEach(word => remember(normalizeDisplay(word)))
-    }
-  })
-  const nearby = input && input.length <= 45 ? [...dictionary].filter(([key, tag]) => key !== input && !excluded.has(tagKey(tag))).map(([key, tag]) => ({
-    tag, prefix: key.startsWith(input), distance: Math.abs(key.length - input.length) <= 2 ? spellingDistance(input, key) : Infinity,
-  })).filter(item => item.prefix || (input.length >= 3 && item.distance <= (input.length <= 5 ? 1 : 2)))
-    .sort((a, b) => Number(b.prefix) - Number(a.prefix) || a.distance - b.distance || a.tag.length - b.tag.length) : []
-  const nearbyCorrection = !directMatches.length ? nearby.find(item => !item.prefix && available(item.tag))?.tag : undefined
-  const correction = nearbyCorrection ? (synonymLookup.get(normalize(nearbyCorrection))?.[0] ?? nearbyCorrection) : undefined
-  const genres = directMatches.flatMap(movie => movie.genres?.split(',').map(tag => tag.trim()) ?? [])
-  const aliases = synonymLookup.get(input)
-  const anchors = [tagKey(input), tagKey(correction ?? ''), ...excluded]
-  const related = tagGroups.filter(group => group.some(tag => anchors.includes(tagKey(tag)))).flat()
-  const candidates = input ? [aliases?.[0] ?? '', correction ?? '', ...related, ...genres, ...nearby.map(item => item.tag)] : [...related, ...popularTags, ...tagGroups.flat()]
-  const rows: { tag: string; count: number }[] = []
-  const seen = new Set<string>()
-  for (const candidate of candidates) {
-    const tag = synonymLookup.get(normalize(candidate))?.[0] ?? candidate
-    const key = tagKey(tag)
-    if (!key || seen.has(key) || (key === input && !aliases) || !available(tag)) continue
-    seen.add(key)
-    rows.push({ tag, count: count(tag) })
-    if (rows.length === 12) break
-  }
-  return { correction, rows }
-}
 
 const quickStarts = [
   { label: 'Top rated in India', icon: 'quickStar' },
@@ -868,7 +801,8 @@ type VoiceRecognition = {
 }
 type VoiceWindow = Window & { SpeechRecognition?: new () => VoiceRecognition; webkitSpeechRecognition?: new () => VoiceRecognition }
 const waveform = [6, 12, 20, 12, 28, 40, 28, 18, 32, 18, 10, 6, 14]
-const assistantSquare = 'grid size-11 shrink-0 place-items-center rounded-xl bg-[#f5f5f5] hover:bg-neutral-200'
+const assistantSquare = 'grid size-11 shrink-0 place-items-center rounded-xl'
+const neutralControl = 'bg-[#f5f5f5] hover:bg-neutral-200 dark:bg-raised dark:hover:bg-edge'
 const caption = 'text-xs leading-[18px] tracking-[.02em]'
 const itemTitle = 'font-title text-lg leading-[22px] font-bold'
 
@@ -887,7 +821,7 @@ function AssistantMatches({ title, items, open, onMissing, compact = false, smal
         const minutes = runtimeMinutes(movie)
         const time = movie.runtime || (minutes ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : '')
         return <li key={movie.id} className={`min-w-0 shrink-0 snap-start ${items.length === 1 ? 'w-full' : 'w-[min(336px,calc(100%-24px))]'}`}>
-          <button onClick={() => open(movie)} className="group flex w-full items-start gap-2.5 rounded-2xl border border-[#eee] px-3 py-2.5 text-left hover:border-neutral-400">
+          <button onClick={() => open(movie)} className="group flex w-full items-start gap-2.5 rounded-2xl border border-[#eee] px-3 py-2.5 text-left hover:border-neutral-400 dark:border-edge dark:bg-panel dark:hover:border-signal">
             <Artwork src={movie.poster || movie.backdrop} alternate={movie.backdrop} onMissing={movie.catalogPage ? () => onMissing(movie.id) : undefined}
               label={movie.title} lazy className={`shrink-0 rounded-lg object-cover ${compact ? 'h-[82px] w-[62px]' : 'h-[100px] w-[82px]'}`} />
             <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
@@ -989,11 +923,11 @@ function MovieAssistant({ movies, historyItems, onSearch, close, open, onMissing
     if (active) active.stop()
     else review(transcript.current || draft)
   }
-  return <article className="mx-auto flex min-h-dvh w-full max-w-[760px] animate-dissolve flex-col bg-white">
+  return <article className="mx-auto flex min-h-dvh w-full max-w-[760px] animate-dissolve flex-col bg-white dark:bg-cinema">
     <header className="flex items-center gap-3 px-6 pt-[clamp(24px,10vw,60px)] pb-4 sm:pt-8">
-      <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-mova bg-[#fceced]"><Icon name="spark" /></span>
+      <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-mova bg-[#fceced] dark:bg-[#38191e]"><Icon name="spark" /></span>
       <div className="min-w-0 flex-1"><h1 className={itemTitle}>Movie assistant</h1><p className={`${caption} text-copy`}>MOVA AI</p></div>
-      <button type="button" aria-label="Close assistant" onClick={close} className={assistantSquare}><Icon name="searchClose" /></button>
+      <button type="button" aria-label="Close assistant" onClick={close} className={`${assistantSquare} ${neutralControl}`}><Icon name="searchClose" /></button>
     </header>
     <div key={stage} className="flex flex-1 animate-dissolve flex-col px-6 pt-6 pb-4">
       {stage === 'voice' ? <div className="space-y-14 pt-8 sm:pt-12">
@@ -1005,21 +939,21 @@ function MovieAssistant({ movies, historyItems, onSearch, close, open, onMissing
             {waveform.map((height, index) => <span key={index} className="w-1 rounded bg-mova" style={{ height }} />)}
           </div>}
         </div>
-        <button type="button" onClick={() => endVoice(true)} className="min-h-11 w-full rounded-xl bg-[#f5f5f5] px-3 font-title text-sm font-bold hover:bg-neutral-200">Cancel voice input</button>
+        <button type="button" onClick={() => endVoice(true)} className={`min-h-11 w-full rounded-xl px-3 font-title text-sm font-bold ${neutralControl}`}>Cancel voice input</button>
       </div> : stage === 'results' && answer ? <div className="space-y-5">
-        <p className="ml-auto w-fit max-w-[84%] wrap-anywhere rounded-2xl bg-[#fceced] p-3 font-semi text-sm leading-5 font-semibold">{submitted}</p>
+        <p className="ml-auto w-fit max-w-[84%] wrap-anywhere rounded-2xl bg-[#fceced] p-3 font-semi text-sm leading-5 font-semibold dark:bg-[#38191e]">{submitted}</p>
         <div className="space-y-1">
           <div className={`flex items-center gap-1.5 ${caption} text-copy`}><Icon name="responseSpark" /> MOVA AI</div>
           <h2 ref={stageHeading} tabIndex={-1} className={`${heading} outline-none`}>{answer.title}</h2>
           <p className="font-semi text-sm leading-5 font-semibold text-copy">{answer.note}</p>
         </div>
         <AssistantMatches title="Closest matches" items={answer.closest} open={open} onMissing={onMissing} />
-        {!!answer.extras.length && <div className="space-y-3 border-t border-[#eee] pt-3">
+        {!!answer.extras.length && <div className="space-y-3 border-t border-[#eee] pt-3 dark:border-edge">
           <div><h3 className={itemTitle}>More from your prompt</h3><p className={`${caption} mt-1 text-copy`}>{answer.title.includes('Govinda & Madhuri') ? 'Three picks that match one actor or part of the mood.' : 'More titles that match part of your prompt.'}</p></div>
           {answer.extras.map(group => <AssistantMatches key={group.title} title={group.title} items={group.items} open={open} onMissing={onMissing} compact smallHeading />)}
         </div>}
       </div> : <>
-        <section className="flex items-start gap-3 rounded-3xl bg-[#f5f5f5] p-6">
+        <section className="flex items-start gap-3 rounded-3xl bg-[#f5f5f5] p-6 dark:bg-panel">
           <span className="relative h-[39px] w-[37px] shrink-0 overflow-hidden"><img alt="" src={asset('c62bee3d3fd7b1db.png')} className="absolute -top-[17.95%] -left-[18.92%] h-[130.77%] w-[137.84%] max-w-none" /></span>
           <div className="min-w-0 space-y-2"><h2 className="font-title text-2xl leading-[29px] font-bold">Hello, Vivek!</h2>
             <p className="font-[family-name:var(--font-assistant-body)] text-lg leading-[25px] font-normal text-copy">Tell me what you’re in the mood for. I’ll find a movie that fits.</p></div>
@@ -1028,30 +962,30 @@ function MovieAssistant({ movies, historyItems, onSearch, close, open, onMissing
           <section className="mt-8 space-y-4">
             <div className="space-y-2"><h2 className={heading}>Quick starts</h2><p className="font-semi text-sm leading-5 font-semibold text-copy">Pick a shortcut to start exploring.</p></div>
             <div className="grid grid-cols-3 gap-2.5">
-              {quickStarts.map(item => <button key={item.label} type="button" onClick={() => review(item.label)} className="flex min-h-[92px] min-w-0 flex-col items-start gap-2 rounded-2xl border border-[#eee] p-2.5 text-left font-semi text-sm leading-5 font-semibold hover:bg-[#f5f5f5] sm:p-3"><Icon name={item.icon} />{item.label}</button>)}
+              {quickStarts.map(item => <button key={item.label} type="button" onClick={() => review(item.label)} className="flex min-h-[92px] min-w-0 flex-col items-start gap-2 rounded-2xl border border-[#eee] p-2.5 text-left font-semi text-sm leading-5 font-semibold hover:bg-[#f5f5f5] sm:p-3 dark:border-edge dark:hover:bg-panel"><Icon name={item.icon} />{item.label}</button>)}
             </div>
           </section>
           <section className="mt-8 space-y-4">
             <h2 className={itemTitle}>Your Previous Searches</h2>
             <ul className="space-y-2">{historyRows.slice(0, 5).map(item => <li key={item.prompt}>
-              <button type="button" onClick={() => review(item.prompt)} className="flex min-h-11 w-full items-center gap-3 rounded-2xl bg-[#f5f5f5] px-4 py-2 text-left font-semi text-sm leading-5 font-semibold hover:bg-neutral-200"><Icon name="historySpark" /><span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span><Icon name="historyArrow" /></button>
+              <button type="button" onClick={() => review(item.prompt)} className={`flex min-h-11 w-full items-center gap-3 rounded-2xl px-4 py-2 text-left font-semi text-sm leading-5 font-semibold ${neutralControl}`}><Icon name="historySpark" /><span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span><Icon name="historyArrow" /></button>
             </li>)}</ul>
           </section>
         </>}
       </>}
     </div>
-    <footer className="sticky bottom-0 z-10 space-y-1.5 bg-white px-6 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]">
-      {stage === 'voice' ? <div className="flex items-center gap-2 rounded-2xl border border-mova bg-[#fceced] p-3">
-        <p className="min-w-0 flex-1 font-semi text-sm leading-5 font-semibold text-mova">{voiceError ? 'Continue with text' : 'Listening…'}</p>
-        <button type="button" onClick={() => endVoice(false)} aria-label={voiceError ? 'Continue with text' : 'Stop listening and review prompt'} className="grid size-11 shrink-0 place-items-center rounded-xl hover:bg-white"><Icon name="assistantStop" /></button>
-      </div> : <form onSubmit={submit} className={`flex items-center gap-2 rounded-2xl border bg-white p-3 ${terms ? 'border-mova' : 'border-[#eee]'}`}>
+    <footer className="sticky bottom-0 z-10 space-y-1.5 bg-white px-6 pt-2 pb-[max(20px,env(safe-area-inset-bottom))] dark:bg-cinema">
+      {stage === 'voice' ? <div className="flex items-center gap-2 rounded-2xl border border-mova bg-[#fceced] p-3 dark:bg-[#38191e]">
+        <p className="min-w-0 flex-1 font-semi text-sm leading-5 font-semibold text-mova dark:text-signal">{voiceError ? 'Continue with text' : 'Listening…'}</p>
+        <button type="button" onClick={() => endVoice(false)} aria-label={voiceError ? 'Continue with text' : 'Stop listening and review prompt'} className="grid size-11 shrink-0 place-items-center rounded-xl hover:bg-white dark:hover:bg-raised"><Icon name="assistantStop" /></button>
+      </div> : <form onSubmit={submit} className={`flex items-center gap-2 rounded-2xl border bg-white p-3 dark:bg-panel ${terms ? 'border-mova' : 'border-[#eee] dark:border-edge'}`}>
         <textarea ref={composer} value={draft} rows={2} maxLength={260} aria-label={stage === 'results' ? 'Ask a follow-up' : 'Describe a movie or a mood'}
           placeholder={stage === 'results' ? 'Ask a follow-up…' : 'Describe a movie or a mood…'}
           onChange={event => { setDraft(event.target.value); if (stage === 'welcome') setStage('review') }}
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }}
           className={`h-11 min-w-0 flex-1 resize-none rounded-md bg-transparent font-semi text-sm leading-5 font-semibold placeholder:text-copy ${terms ? 'py-0.5' : 'pt-3'}`} />
-        <button type="button" onClick={startVoice} aria-label="Start voice input" className={assistantSquare}><Icon name="assistantMic" /></button>
-        <button type="submit" disabled={!terms} aria-label="Find movie matches" className={`${assistantSquare} ${terms ? 'bg-mova hover:bg-[#bd0f1b]' : ''}`}><Icon name={terms ? 'sendActive' : 'sendIdle'} /></button>
+        <button type="button" onClick={startVoice} aria-label="Start voice input" className={`${assistantSquare} ${neutralControl}`}><Icon name="assistantMic" /></button>
+        <button type="submit" disabled={!terms} aria-label="Find movie matches" className={`${assistantSquare} ${terms ? 'bg-mova hover:bg-[#bd0f1b]' : neutralControl}`}><Icon name={terms ? 'sendActive' : 'sendIdle'} /></button>
       </form>}
       <p className={`${caption} text-center text-copy`}>AI can make mistakes. Verify its output.</p>
     </footer>
@@ -1069,7 +1003,7 @@ const libraryText = {
     help: 'Open a movie and tap Download to export its details as a JSON file. Videos aren’t available offline.', unit: 'downloaded',
   },
 }
-const quietButton = 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-[#ddd3d1] bg-white px-3 text-sm font-semibold text-ink hover:bg-[#f8eeeb]'
+const quietButton = 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-[#ddd3d1] bg-white px-3 text-sm font-semibold text-ink hover:bg-[#f8eeeb] dark:border-edge dark:bg-panel dark:hover:bg-raised'
 const libraryTitle = 'font-title text-3xl leading-tight font-bold sm:text-4xl'
 
 function LibraryIllustration({ kind }: { kind: LibraryKind }) {
@@ -1101,9 +1035,9 @@ function LibraryPage({ kind, movies, browse, open, action }: {
         <h1 ref={titleRef} tabIndex={-1} className={libraryTitle}>{text.title}</h1>
         <p className="text-base text-copy">{text.intro}</p>
       </div>
-      <p className="rounded-full bg-[#f8eeeb] px-3 py-1.5 text-sm font-semibold text-[#7d2330]" role="status">{movies.length} {text.unit}</p>
+      <p className="rounded-full bg-[#f8eeeb] px-3 py-1.5 text-sm font-semibold text-[#7d2330] dark:bg-[#38191e] dark:text-signal" role="status">{movies.length} {text.unit}</p>
     </header>
-    {!movies.length ? <div className="overflow-hidden rounded-[28px] border border-[#f1dcd5] bg-gradient-to-br from-[#fff7f2] via-[#fffaf8] to-[#f8e7e4] px-5 pt-6 pb-9 text-center motion-safe:animate-dissolve sm:px-10 sm:pt-9">
+    {!movies.length ? <div className="overflow-hidden rounded-[28px] border border-[#f1dcd5] bg-gradient-to-br from-[#fff7f2] via-[#fffaf8] to-[#f8e7e4] px-5 pt-6 pb-9 text-center motion-safe:animate-dissolve sm:px-10 sm:pt-9 dark:border-edge dark:from-[#27151a] dark:via-panel dark:to-cinema">
       <LibraryIllustration kind={kind} />
       <div className="mx-auto mt-3 max-w-sm space-y-3">
         <h2 className="font-title text-2xl font-bold">{text.empty}</h2>
@@ -1112,9 +1046,9 @@ function LibraryPage({ kind, movies, browse, open, action }: {
       </div>
     </div> : <>
       <h2 className="mb-2 font-title text-lg font-bold">{kind === 'list' ? 'Saved movies' : 'Movie detail files'}</h2>
-      <ul className="divide-y divide-[#eae0dd] border-y border-[#eae0dd]">
+      <ul className="divide-y divide-[#eae0dd] border-y border-[#eae0dd] dark:divide-edge dark:border-edge">
         {movies.map(movie => <li key={movie.id} className="flex min-w-0 items-center gap-2 py-2 motion-safe:animate-dissolve sm:gap-4">
-          <button type="button" onClick={() => open(movie)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left hover:bg-[#faf3f1]">
+          <button type="button" onClick={() => open(movie)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left hover:bg-[#faf3f1] dark:hover:bg-panel">
             <Artwork src={movie.poster || movie.backdrop} label={movie.title} lazy className="h-16 w-11 shrink-0 overflow-hidden rounded-md object-cover" />
             <span className="min-w-0">
               <span className="block wrap-anywhere font-title text-lg leading-tight font-bold">{movie.title}</span>
@@ -1143,12 +1077,12 @@ function GuestProfile({ saved, downloads, go }: { saved: number; downloads: numb
       <p className="mt-1 max-w-xs text-base text-[#f2dede]">No account needed. Make yourself a watchlist and explore at your own pace.</p>
     </div>
     <h2 className="mt-7 mb-2 font-title text-lg font-bold">Your library</h2>
-    <ul className="divide-y divide-[#eae0dd] border-y border-[#eae0dd]">
+    <ul className="divide-y divide-[#eae0dd] border-y border-[#eae0dd] dark:divide-edge dark:border-edge">
       {links.map(({ id, count, label, noun }) => <li key={id}>
-        <button type="button" onClick={() => go(id)} className="flex min-h-18 w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-[#faf3f1]">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#f8eeeb]"><Icon name={id} /></span>
+        <button type="button" onClick={() => go(id)} className="flex min-h-18 w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-[#faf3f1] dark:hover:bg-panel">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#f8eeeb] dark:bg-raised"><Icon name={id} /></span>
           <span className="min-w-0 flex-1"><span className="block font-title text-lg font-bold">{label}</span><span className="block text-sm text-copy">{count} {noun}{count === 1 ? '' : 's'}</span></span>
-          <span aria-hidden="true" className="pr-1 text-xl text-[#9a2133]">→</span>
+          <span aria-hidden="true" className="pr-1 text-xl text-[#9a2133] dark:text-signal">→</span>
         </button>
       </li>)}
     </ul>
@@ -1160,8 +1094,8 @@ const splashDuration = 1650
 
 function SplashScreen() {
   return <div role="status" aria-label="Opening MOVA" style={{ animationDuration: `${splashDuration}ms` }}
-    className="fixed inset-0 z-50 grid place-items-center overflow-hidden bg-[#fffaf8] text-[#261619] motion-safe:animate-splash-exit">
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,#ffe5e2_0%,transparent_65%)]" />
+    className="fixed inset-0 z-50 grid place-items-center overflow-hidden bg-[#fffaf8] text-[#261619] motion-safe:animate-splash-exit dark:bg-cinema">
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,#ffe5e2_0%,transparent_65%)] dark:bg-[radial-gradient(ellipse_at_center,#311218_0%,transparent_65%)]" />
     <div aria-hidden="true" className="pointer-events-none absolute h-[min(65vh,30rem)] w-[min(80vw,26rem)] bg-[repeating-linear-gradient(90deg,transparent_0px,transparent_8px,#e21220_9px,#e21220_10px,transparent_11px,transparent_16px,#ad1438_17px,transparent_19px)] mask-[radial-gradient(ellipse_at_center,black,transparent_72%)] opacity-0 motion-safe:animate-splash-trails" />
     <svg aria-hidden="true" viewBox="0 0 108 34" className="relative h-auto w-[clamp(180px,58vw,320px)] overflow-visible text-mova drop-shadow-[0_10px_22px_#be15262b]">
       <g className="motion-safe:animate-splash-slide">
@@ -1174,13 +1108,15 @@ function SplashScreen() {
 }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('home')
-  const [movie, setMovie] = useState<Movie | null>(null)
-  const [sheet, setSheet] = useState<Sheet | null>(null)
-  const [collection, setCollection] = useState<{ title: string; movies: Movie[]; catalog?: CatalogSection } | null>(null)
+  const [dark, setDark] = useState(() => {
+    try { return window.localStorage.getItem('mova-theme') !== 'light' }
+    catch { return true }
+  })
+  const [route, setRoute] = useState(homeRoute)
+  const routeRef = useRef(route)
+  const { tab, collection, assistant: assistantOpen, sheet } = route
   const [clues, setClues] = useState<string[]>([])
   const [query, setQuery] = useState('')
-  const [assistantOpen, setAssistantOpen] = useState(false)
   const [assistantHistory, setAssistantHistory] = useState<SearchHistory[]>([])
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchPointerFocus, setSearchPointerFocus] = useState(false)
@@ -1199,6 +1135,11 @@ export default function App() {
   const tagInput = useRef<HTMLInputElement>(null)
   const [notice, setNotice] = useState('')
   const [splash, setSplash] = useState(true)
+
+  useEffect(() => {
+    try { window.localStorage.setItem('mova-theme', dark ? 'dark' : 'light') }
+    catch { /* The theme still works if browser storage is unavailable. */ }
+  }, [dark])
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -1238,41 +1179,65 @@ export default function App() {
     return () => { controller.abort(); pending.current?.abort(); pending.current = null }
   }, [])
 
-  useEffect(() => {
-    const readHash = () => {
-      const id = new URLSearchParams(window.location.hash.slice(1)).get('movie')
-      setMovie(id ? [...catalogMovies, ...live].find(item => item.id === id) ?? (linkedMovie?.id === id ? linkedMovie : null) : null)
-    }
-    readHash()
-    window.addEventListener('hashchange', readHash)
-    return () => window.removeEventListener('hashchange', readHash)
-  }, [live, linkedMovie])
-
+  const movie = route.movieId ? [...catalogMovies, ...live].find(item => item.id === route.movieId) ??
+    (linkedMovie?.id === route.movieId ? linkedMovie : undefined) : undefined
+  const detailOpen = !!route.movieId
   const focusPage = () => requestAnimationFrame(() => { window.scrollTo(0, 0); main.current?.focus({ preventScroll: true }) })
-  const clearHash = () => { if (window.location.hash.startsWith('#movie=')) history.replaceState(null, '', window.location.pathname + window.location.search) }
+  useEffect(() => { routeRef.current = route }, [route])
+  useEffect(() => {
+    setRoute(startMovaHistory(window.history, window.location.hash))
+    const restore = (event: PopStateEvent) => {
+      const next = (event.state as { movaRoute?: MovaRoute } | null)?.movaRoute ?? homeRoute
+      if (!routeRef.current.sheet && !next.sheet) requestAnimationFrame(() => main.current?.focus({ preventScroll: true }))
+      setRoute(next)
+      setSearchOpen(false)
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
+
+  function pushRoute(next: Omit<MovaRoute, 'depth'>, moveFocus = true) {
+    const depth = (activeRoute(window.history)?.depth ?? route.depth) + 1
+    const entry: MovaRoute = { ...next, depth }
+    window.history.pushState({ movaRoute: entry }, '', entry.hash || window.location.pathname + window.location.search)
+    setRoute(entry)
+    setSearchOpen(false)
+    if (moveFocus) focusPage()
+  }
+  function back() { if ((activeRoute(window.history)?.depth ?? 0) > 0) window.history.back() }
+  function showSheet(sheet: Sheet) { pushRoute({ ...route, sheet }, false) }
   function open(item: Movie) {
-    const hash = movieHash(item)
-    if (window.location.hash !== hash) history.pushState({ movaDetail: true }, '', hash)
-    setMovie(item); setSheet(null); focusPage()
+    if (route.movieId !== item.id) pushRoute({ ...route, movieId: item.id, hash: movieHash(item), sheet: undefined })
   }
-  function backFromMovie() {
-    setSheet(null)
-    if (history.state?.movaDetail) history.back()
-    else { clearHash(); setMovie(null) }
-    focusPage()
+  function go(target: Tab) {
+    if (target === 'home') {
+      const depth = activeRoute(window.history)?.depth ?? 0
+      if (depth > 0) window.history.go(-depth)
+      else focusPage()
+    } else if (tab !== target || collection || detailOpen || assistantOpen) {
+      pushRoute({ tab: target })
+    } else {
+      setSearchOpen(false)
+      focusPage()
+    }
   }
-  function go(target: Tab) { clearHash(); setMovie(null); setCollection(null); setTab(target); setSearchOpen(false); setAssistantOpen(false); focusPage() }
   function explore() {
     setClues([])
     setQuery('')
     go('explore')
   }
-  function addClue(raw: string) {
-    const value = raw.trim().replace(/\s+/g, ' ')
-    const key = tagKey(value)
-    if (!key) return
-    const label = synonymLookup.get(normalize(value))?.[0] ?? value
-    setClues(previous => previous.some(item => tagKey(item) === key) ? previous : [...previous, label])
+  function addClue(raw: string, refine = false) {
+    if (!tagKey(raw)) return
+    const values = refine ? [query, raw] : [raw]
+    setClues(previous => {
+      const next = [...previous]
+      for (const value of values) {
+        const label = tagLabel(value.trim().replace(/\s+/g, ' '))
+        const key = tagKey(label)
+        if (key && !next.some(item => tagKey(item) === key)) next.push(label)
+      }
+      return next
+    })
     setQuery('')
     tagInput.current?.focus({ preventScroll: true })
     setSearchOpen(false)
@@ -1286,22 +1251,23 @@ export default function App() {
     failedArtwork.current.add(id)
     setMissingArtwork(new Set(failedArtwork.current))
   }
-  const exploreMovies = catalogWithArtwork(live, missingArtwork)
-  const appliedResults = tab === 'explore' ? filterMovies(exploreMovies, clues) : []
-  const previewTag = tab === 'explore' ? synonymLookup.get(normalize(query))?.[0] : undefined
-  const results = previewTag ? filterMovies(exploreMovies, [...clues, previewTag]) : appliedResults
+  const exploreMovies = useMemo(() => catalogWithArtwork(live, missingArtwork), [live, missingArtwork])
+  const exploreIndex = useMemo(() => makeExploreIndex(tab === 'explore' ? exploreMovies : [], item => exploreCardSamples[item.id]?.overview), [tab, exploreMovies])
+  const appliedResults = useMemo(() => searchEntries(exploreIndex.entries, clues), [exploreIndex, clues])
+  const previewTag = tab === 'explore' && searchKey(query) ? query : undefined
+  const resultEntries = previewTag ? searchEntries(appliedResults, [previewTag]) : appliedResults
+  const results = resultEntries.map(entry => entry.movie)
   const hasFilter = clues.length > 0 || !!previewTag
-  const suggestions = searchOpen && tab === 'explore' && !movie ? suggestTags(appliedResults, clues, query) : null
+  const suggestions = searchOpen && tab === 'explore' && !movie ? suggestExploreTags(exploreIndex, appliedResults, resultEntries, clues, query) : null
   function dismissSearch() {
     tagInput.current?.focus({ preventScroll: true })
     setSearchOpen(false)
   }
-  function launchAssistant() { setSearchOpen(false); setAssistantOpen(true); focusPage() }
-  function closeAssistant() { setAssistantOpen(false); focusPage() }
+  function launchAssistant() { pushRoute({ tab, assistant: true }) }
   function rememberAssistantSearch(prompt: string) {
     setAssistantHistory(previous => [{ label: normalize(prompt) === normalize(exampleQuery) ? exampleHistory.label : prompt, prompt }, ...previous.filter(item => normalize(item.prompt) !== normalize(prompt))].slice(0, 5))
   }
-  const see = (title: string, movies: Movie[]) => { setCollection({ title, movies }); focusPage() }
+  const see = (title: string, movies: Movie[]) => pushRoute({ tab, collection: { title, movies } })
   const save = (item: Movie) => setSaved(previous => previous.some(entry => entry.id === item.id) ? previous.filter(entry => entry.id !== item.id) : [...previous, item])
   const download = (item: Movie) => {
     const link = document.createElement('a')
@@ -1310,7 +1276,7 @@ export default function App() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     setDownloads(previous => previous.some(entry => entry.id === item.id) ? previous : [...previous, item])
     setNotice(`Movie details downloaded for ${item.title}.`)
-    setSheet({ title: 'Movie details downloaded', text: 'The JSON file contains the movie details only. This prototype does not download video.' })
+    showSheet({ title: 'Movie details downloaded', text: 'The JSON file contains the movie details only. This prototype does not download video.' })
   }
   const liveControls = loading || apiError || (hasMore && exploreMovies.length < catalogTarget) ? <div className="space-y-2">
     {loading && <CatalogLoading count={exploreMovies.length} />}
@@ -1324,30 +1290,36 @@ export default function App() {
     ...related,
   ].filter(item => normalize(item.title) !== normalize(movie?.title || ''))).slice(0, 8)
 
-  return <>{splash && <SplashScreen />}<div inert={splash} className={`min-h-dvh ${movie || assistantOpen ? '' : 'pb-[calc(90px+env(safe-area-inset-bottom))]'}`}>
+  const themeControl = <ThemeToggle dark={dark} toggle={() => setDark(value => !value)} />
+  return <div data-theme={dark ? 'dark' : 'light'} className="min-h-dvh bg-white text-ink dark:bg-cinema">
+    {splash && <SplashScreen />}<div inert={splash} className={`min-h-dvh ${detailOpen || assistantOpen ? '' : 'pb-[calc(90px+env(safe-area-inset-bottom))]'}`}>
     <main ref={main} tabIndex={-1} className="outline-none">
-      {assistantOpen && <div hidden={!!movie}><MovieAssistant movies={exploreMovies} historyItems={assistantHistory} onSearch={rememberAssistantSearch} close={closeAssistant} open={open} onMissing={removeMissingArtwork} initialDraft={query} /></div>}
-      {movie ? <Detail key={movie.id} movie={movie} back={backFromMovie} open={open} saved={saved.some(item => item.id === movie.id)} toggleSave={() => save(movie)} download={() => download(movie)} show={setSheet} suggestions={matching} /> :
+      {assistantOpen && <div hidden={detailOpen}><MovieAssistant movies={exploreMovies} historyItems={assistantHistory} onSearch={rememberAssistantSearch} close={back} open={open} onMissing={removeMissingArtwork} initialDraft={query} /></div>}
+      {movie ? <Detail key={movie.id} movie={movie} back={back} open={open} saved={saved.some(item => item.id === movie.id)} toggleSave={() => save(movie)} download={() => download(movie)} show={showSheet} suggestions={matching} /> :
+        detailOpen ? <section className={`${pageWidth} space-y-4 pt-10`}>
+          <button onClick={back} className="min-h-11 rounded font-semi font-semibold text-mova dark:text-signal">← Back</button>
+          {loading ? <CatalogLoading count={0} compact /> : <p role="status" className="text-copy">This movie isn’t available in the catalog.</p>}
+        </section> :
         assistantOpen ? null :
         collection ? <div className={`${pageWidth} animate-dissolve space-y-5 pt-8`}>
-          <button onClick={() => { setCollection(null); focusPage() }} className="min-h-11 rounded font-semi font-semibold text-mova">← Back</button>
+          <button onClick={back} className="min-h-11 rounded font-semi font-semibold text-mova dark:text-signal">← Back</button>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className={heading}>{collection.title}</h1>
-            {collection.catalog?.id === 'series' && <a className="py-3 font-semi text-sm font-semibold text-mova hover:underline" href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">Posters from TVmaze</a>}
+            {collection.catalog?.id === 'series' && <a className="py-3 font-semi text-sm font-semibold text-mova hover:underline dark:text-signal" href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">Posters from TVmaze</a>}
           </div>
           {(collection.catalog?.clues || collection.catalog?.source) && liveControls}
           {loading && collection.catalog?.source && !exploreMovies.length ? <CatalogSkeleton /> :
             <CatalogGrid movies={collection.catalog ? sectionMovies(collection.catalog, exploreMovies) : collection.movies} open={open} onMissing={removeMissingArtwork} />}
         </div> :
         tab === 'home' ? <div className="@container animate-dissolve">
-          <HomeHero catalog={exploreMovies} open={open} explore={explore} notify={() => setSheet({ title: 'Notifications', text: 'You’re all caught up. There are no new notifications.' })} />
+          <HomeHero catalog={exploreMovies} open={open} explore={explore} themeControl={themeControl} notify={() => showSheet({ title: 'Notifications', text: 'You’re all caught up. There are no new notifications.' })} />
           <div className={`${pageWidth} space-y-4 pt-4 sm:space-y-7 sm:pt-6`}>
             {homeShelves.map(({ title, movies }, index) => <div key={title} className="space-y-4 sm:space-y-7">
               <Shelf title={title} movies={movies} open={open} seeAll={() => see(title, movies)} />
-              {index === 0 && <aside className="rounded-xl bg-mova p-4 text-white lg:p-7">
-                <h2 className="font-semi text-base leading-[22px] font-semibold lg:text-xl">Don’t know the movie name ?</h2>
-                <p className="mt-1 text-xs leading-[18px] lg:text-sm lg:leading-5">What movie are you thinking of? Share what you remember, and we’ll help you find it.</p>
-                <button onClick={explore} className="mt-4 min-h-11 rounded-full bg-white px-4 font-title text-sm font-bold text-mova hover:bg-[#fceced]">Let’s Find out</button>
+              {index === 0 && <aside className="rounded-xl bg-mova p-4 text-white lg:p-7 dark:border dark:border-[#743039] dark:bg-[linear-gradient(115deg,#55151f,#2c141a_60%,#191316)]">
+                <h2 className="font-semi text-lg leading-[22px] font-semibold lg:text-[22px] lg:leading-[26px]">Don’t know the movie name ?</h2>
+                <p className="mt-1 font-[family-name:var(--font-medium)] text-sm leading-[18px] font-medium lg:text-base lg:leading-[22px]">What movie are you thinking of? Share what you remember, and we’ll help you find it.</p>
+                <button onClick={explore} className="mt-4 min-h-11 rounded-full bg-white px-4 font-title text-base font-bold text-mova hover:bg-[#fceced] dark:bg-mova dark:text-white dark:hover:bg-[#bd0f1b]">Let’s Find out</button>
               </aside>}
             </div>)}
             {loading && !exploreMovies.length && <section aria-label="Browse the Catalog" className="space-y-3">
@@ -1357,58 +1329,61 @@ export default function App() {
             </section>}
             {catalogSections.map(section => {
               const movies = sectionMovies(section, exploreMovies)
-              return movies.length ? <Shelf key={section.id} title={section.title} movies={movies.slice(0, shelfSize)} open={open} onMissing={removeMissingArtwork} seeAll={() => { setCollection({ title: section.title, movies: [], catalog: section }); focusPage() }} /> : null
+              return movies.length ? <Shelf key={section.id} title={section.title} movies={movies.slice(0, shelfSize)} open={open} onMissing={removeMissingArtwork} seeAll={() => pushRoute({ tab, collection: { title: section.title, movies: [], catalog: section } })} /> : null
             })}
           </div>
         </div> : tab === 'explore' ? <section className={`${pageWidth} animate-dissolve pt-[clamp(42px,16vw,68px)] sm:pt-12`}>
-          <header className="mb-6 space-y-1.5 text-center">
-            <h1 className={`${heading} text-mova sm:text-2xl`}>What You’ve Remembered</h1>
-            <p className="text-sm text-copy">Add a word or phrase you remember to narrow the movies.</p>
+          <header className="mx-auto mb-6 max-w-xl space-y-1.5 text-center">
+            <div className="mb-3 flex justify-end">{themeControl}</div>
+            <h1 className={`${heading} text-mova sm:text-2xl dark:text-signal`}>What You’ve Remembered</h1>
+            <p className="text-sm text-copy">Search by title, actor, release date, or anything you remember from the plot.</p>
           </header>
           <form role="search" onSubmit={(event: FormEvent) => { event.preventDefault(); addClue(query) }}
             onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false) }}
             onKeyDown={event => { if (event.key === 'Escape' && searchOpen) { event.preventDefault(); dismissSearch() } }}
             className="mx-auto flex max-w-xl items-start gap-3">
             <div className="relative z-10 min-w-0 flex-1">
-              <div className={`flex h-14 items-center gap-3 border border-[#eee] bg-[#f5f5f5] pl-3 pr-1.5 sm:pl-5 sm:pr-3 ${searchOpen ? 'rounded-t-xl border-b-transparent' : 'rounded-xl pr-3 sm:pr-5'}`}>
-                <label htmlFor="movie-tag" onPointerDown={() => setSearchPointerFocus(true)} className="grid shrink-0 place-items-center"><Icon name="field" /><span className="sr-only">Movie tag</span></label>
+              <div className={`flex h-14 items-center gap-3 border border-[#eee] bg-[#f5f5f5] pl-3 pr-1.5 sm:pl-5 sm:pr-3 dark:border-edge dark:bg-panel ${searchOpen ? 'rounded-t-xl border-b-transparent dark:border-b-transparent' : 'rounded-xl pr-3 sm:pr-5'}`}>
+                <label htmlFor="movie-tag" onPointerDown={() => setSearchPointerFocus(true)} className="grid shrink-0 place-items-center"><Icon name="field" /><span className="sr-only">Search movies</span></label>
                 <input id="movie-tag" ref={tagInput} value={query} onFocus={() => setSearchOpen(true)} onClick={() => setSearchOpen(true)} onChange={event => { setQuery(event.target.value); setSearchOpen(true) }}
                   onPointerDown={() => setSearchPointerFocus(true)} onBlur={() => setSearchPointerFocus(false)}
-                  aria-controls={searchOpen ? 'movie-tag-suggestions' : undefined} maxLength={100} enterKeyHint="search" placeholder="e.g. ghost, space, or ghar"
-                  className={`min-h-11 min-w-0 flex-1 rounded-md bg-transparent font-semi text-sm leading-5 font-semibold text-[#101114] placeholder:text-[#646464] ${searchPointerFocus ? 'focus-visible:outline-hidden' : 'focus-visible:outline-neutral-600'}`} />
-                {searchOpen && <button type="button" aria-label="Close search suggestions" onPointerDown={event => event.preventDefault()} onClick={dismissSearch} className="grid size-11 shrink-0 place-items-center rounded-xl hover:bg-neutral-200"><Icon name="searchClose" /></button>}
+                  aria-controls={searchOpen ? 'movie-tag-suggestions' : undefined} maxLength={100} enterKeyHint="search" placeholder="e.g. haunted house or 2019"
+                  className={`min-h-11 min-w-0 flex-1 rounded-md bg-transparent font-semi text-sm leading-5 font-semibold text-ink placeholder:text-[#646464] dark:placeholder:text-copy ${searchPointerFocus ? 'focus-visible:outline-hidden' : 'focus-visible:outline-neutral-600 dark:focus-visible:outline-signal'}`} />
+                {searchOpen && <button type="button" aria-label="Close search suggestions" onPointerDown={event => event.preventDefault()} onClick={dismissSearch} className="grid size-11 shrink-0 place-items-center rounded-xl hover:bg-neutral-200 dark:hover:bg-raised"><Icon name="searchClose" /></button>}
               </div>
               {suggestions && <div id="movie-tag-suggestions" role="region" aria-label="Tag suggestions" tabIndex={0}
-                className="absolute inset-x-0 top-full -mt-px max-h-[min(40dvh,14rem)] animate-dissolve overflow-y-auto overscroll-y-contain rounded-b-xl border border-t-0 border-[#eee] bg-[#f5f5f5] px-3 pt-1 pb-3 shadow-sm [scrollbar-width:none] focus-visible:outline-offset-[-2px] sm:px-5 [&::-webkit-scrollbar]:hidden">
-                {suggestions.correction && <p className="mb-2 flex items-center gap-3 text-xs leading-[18px] tracking-[.02em] text-black">
+                className="absolute inset-x-0 top-full -mt-px max-h-[min(40dvh,14rem)] animate-dissolve overflow-y-auto overscroll-y-contain rounded-b-xl border border-t-0 border-[#eee] bg-[#f5f5f5] px-3 pt-1 pb-3 shadow-sm [scrollbar-width:none] focus-visible:outline-offset-[-2px] sm:px-5 dark:border-edge dark:bg-panel [&::-webkit-scrollbar]:hidden">
+                {suggestions.correction && <p className="mb-2 flex items-center gap-3 text-sm leading-[18px] tracking-[.02em] text-ink">
                   <span className="grid size-5 shrink-0 place-items-center"><Icon name="thinking" /></span>
-                  <span>Did you mean <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => addClue(suggestions.correction!)} className="inline-flex min-h-11 items-center rounded-md text-mova hover:underline">“{suggestions.correction}”</button> by this?</span>
+                  <span>Did you mean <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => addClue(suggestions.correction!)} className="inline-flex min-h-11 items-center rounded-md text-mova hover:underline dark:text-signal">“{suggestions.correction}”</button> by this?</span>
                 </p>}
-                <p className="font-semi text-sm leading-5 font-semibold text-neutral-600">Select a tag</p>
+                <p className="font-semi text-sm leading-5 font-semibold text-neutral-600 dark:text-copy">Suggested tags</p>
                 <p role="status" className="sr-only">{suggestions.rows.length} related tags{suggestions.correction ? `; did you mean ${suggestions.correction}?` : ''}</p>
                 {suggestions.rows.length ? <ul aria-label="Related movie tags">
-                  {suggestions.rows.map(({ tag, count }) => <li key={tag}>
-                    <button type="button" aria-label={`${tag}, ${count} ${count === 1 ? 'movie' : 'movies'}`} onPointerDown={event => event.preventDefault()} onClick={() => addClue(tag)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 text-left transition-colors duration-300 ease-in hover:bg-neutral-200 active:bg-neutral-200">
-                      <span className="min-w-0 wrap-anywhere py-1 font-semi text-sm leading-5 font-semibold text-[#101114]">{tag}</span>
-                      <span className="shrink-0 text-xs leading-[18px] tracking-[.02em] text-mova">{count}</span>
+                  {suggestions.rows.map(({ tag, count, refine }, position) => <li key={tag}>
+                    {refine && !suggestions.rows[position - 1]?.refine && <p className="mt-1 border-t border-neutral-200 pt-2 font-semi text-sm font-semibold text-copy dark:border-edge">Related tags</p>}
+                    <button type="button" aria-label={`${tag}, ${count} ${count === 1 ? 'movie' : 'movies'}`} onPointerDown={event => event.preventDefault()} onClick={() => addClue(tag, refine)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 text-left transition-colors duration-300 ease-in hover:bg-neutral-200 active:bg-neutral-200 dark:hover:bg-raised dark:active:bg-raised">
+                      <span className="min-w-0 wrap-anywhere py-1 font-semi text-sm leading-5 font-semibold text-ink">{tag}</span>
+                      <span className="shrink-0 text-sm leading-[18px] tracking-[.02em] text-mova dark:text-signal">{count}</span>
                     </button>
                   </li>)}
-                </ul> : <p className="py-2 text-sm text-copy">No related tags in the loaded movies.</p>}
+                </ul> : !suggestions.correction && <p className="py-2 text-sm text-copy">{loading && !exploreMovies.length ? 'Loading tags…' : 'No related tags in the loaded movies.'}</p>}
               </div>}
             </div>
-            <button type="button" onClick={launchAssistant} aria-label="Open movie assistant" className="grid size-14 shrink-0 place-items-center rounded-2xl border border-mova bg-[#fceced] focus-visible:outline-neutral-600"><Icon name="spark" /></button>
+            <button type="button" onClick={launchAssistant} aria-label="Open movie assistant" className="grid size-14 shrink-0 place-items-center rounded-2xl border border-mova bg-[#fceced] focus-visible:outline-neutral-600 dark:bg-[#38191e] dark:focus-visible:outline-signal"><Icon name="spark" /></button>
           </form>
           {!!clues.length && <div role="group" aria-label="Applied tags" className="mt-5 flex flex-wrap items-center gap-3 sm:justify-center">
             {clues.map(clue => <button key={clue} onClick={() => removeClue(clue)} aria-label={`Remove ${clue} tag`} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full bg-mova px-[22px] font-semi text-base leading-[22px] font-semibold text-white hover:bg-[#bd0f1b]"><span className="wrap-anywhere text-left">{clue}</span><Icon name="close" /></button>)}
-            {clues.length > 1 && <button onClick={() => { setClues([]); tagInput.current?.focus() }} className="min-h-11 rounded-full px-3 font-semi text-sm font-semibold text-mova hover:underline">Clear tags</button>}
+            {clues.length > 1 && <button onClick={() => { setClues([]); tagInput.current?.focus() }} className="min-h-11 rounded-full px-3 font-semi text-sm font-semibold text-mova hover:underline dark:text-signal">Clear tags</button>}
           </div>}
           <div className="mt-6 mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
             <h2 className={heading}>{hasFilter ? 'Matching movies' : 'All movies'}</h2>
             {(!loading || results.length > 0) && <p className="text-sm text-copy" role="status">{results.length} {hasFilter ? (results.length === 1 ? 'match' : 'matches') : (results.length === 1 ? 'movie' : 'movies')}</p>}
           </div>
+          {!hasFilter && !!exploreIndex.tags.size && <p className="mb-4 text-sm text-copy">{exploreIndex.tags.size.toLocaleString()} searchable tags in this catalog</p>}
           {liveControls && <div className="mb-4">{liveControls}</div>}
-          <div key={[...clues, previewTag].join('|')} className="animate-dissolve">
-            {results.length ? <CatalogGrid movies={results} open={open} onMissing={removeMissingArtwork} /> : loading ? <CatalogSkeleton /> : <div className="rounded-xl bg-[#f5f5f5] p-6 text-center">
+          <div key={[...clues, searchKey(query)].join('|')}>
+            {results.length ? <CatalogGrid movies={results} open={open} onMissing={removeMissingArtwork} /> : loading ? <CatalogSkeleton /> : <div className="rounded-xl bg-[#f5f5f5] p-6 text-center dark:bg-panel">
               <h3 className={heading}>{hasFilter ? 'No matches in the movies loaded so far' : 'No catalog movies available'}</h3>
               <p className="mt-2 text-sm text-copy">{hasFilter ? 'Try a different word or remove a tag.' : 'Check back when JSON Fakery is available.'}</p>
             </div>}
@@ -1416,8 +1391,8 @@ export default function App() {
         </section> : tab === 'profile' ? <GuestProfile saved={saved.length} downloads={downloads.length} go={go} /> :
           <LibraryPage key={tab} kind={tab} movies={tab === 'list' ? saved : downloads} open={open} browse={explore} action={tab === 'list' ? save : download} />}
     </main>
-    {!movie && !assistantOpen && <Navigation tab={tab} navigate={target => { if (target === 'explore' && tab !== 'explore') explore(); else go(target) }} />}
+    {!detailOpen && !assistantOpen && <Navigation tab={tab} navigate={target => { if (target === 'explore' && tab !== 'explore') explore(); else go(target) }} />}
     <p className="sr-only" role="status">{notice}</p>
-    <Dialog sheet={sheet} close={() => setSheet(null)} />
-  </div></>
+    <Dialog sheet={sheet ?? null} close={back} />
+  </div></div>
 }

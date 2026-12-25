@@ -1,1 +1,5 @@
-{}
+{
+  "icons": {
+    "icon": "/app-icon.svg"
+  }
+}
