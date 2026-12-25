@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="spark" clip-path="url(#clip0_0_99)">
+<path id="Vector" d="M13.3333 10V14.6667M11 12.3333H15.6667M8 1.33333L9.4 5.93333L14 7.33333L9.4 8.73333L8 13.3333L6.6 8.73333L2 7.33333L6.6 5.93333L8 1.33333Z" stroke-width="1.03333" stroke-linecap="round" stroke-linejoin="round" stroke="#E21220"/>
+</g>
+<defs>
+<clipPath id="clip0_0_99">
+<rect width="16" height="16" fill="white"/>
+</clipPath>
+</defs>
+</svg>

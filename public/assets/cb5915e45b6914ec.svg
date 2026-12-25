@@ -1,0 +1,14 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="garden:volume-muted-fill-16" clip-path="url(#clip0_0_54)">
+<g id="Vector">
+<path d="M14.375 12.5L19.375 7.5ZM14.375 7.5L19.375 12.5Z" fill="white"/>
+<path d="M14.375 12.5L19.375 7.5M14.375 7.5L19.375 12.5" stroke-width="1.25" stroke-linecap="round" stroke="white"/>
+</g>
+<path id="Vector_2" d="M11.25 19.1125C10.925 19.1125 10.6125 18.9875 10.3625 18.75L5.3625 13.75H1.25C0.5625 13.75 0 13.1875 0 12.5V7.5C0 6.8125 0.5625 6.25 1.25 6.25H5.3625L10.3625 1.25C10.5378 1.07495 10.7611 0.955816 11.0041 0.907675C11.2471 0.859535 11.499 0.884547 11.7278 0.979548C11.9566 1.07455 12.1521 1.23527 12.2895 1.44139C12.427 1.6475 12.5002 1.88976 12.5 2.1375V17.875C12.5007 18.0388 12.4687 18.201 12.406 18.3523C12.3433 18.5035 12.251 18.6408 12.1346 18.756C12.0183 18.8712 11.8801 18.9621 11.7282 19.0233C11.5763 19.0845 11.4137 19.1148 11.25 19.1125Z" fill="white"/>
+</g>
+<defs>
+<clipPath id="clip0_0_54">
+<rect width="20" height="20" fill="white"/>
+</clipPath>
+</defs>
+</svg>

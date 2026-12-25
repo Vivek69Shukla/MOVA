@@ -1,0 +1,136 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Inter:Semi Bold';
+  src: url('https://static.figma.com/font/Inter_1') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Urbanist:Medium';
+  src: url('https://static.figma.com/font/Urbanist_wght__2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Urbanist:SemiBold';
+  src: url('https://static.figma.com/font/Urbanist_wght__2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Urbanist:Bold';
+  src: url('https://static.figma.com/font/Urbanist_wght__2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Urbanist:Regular';
+  src: url('https://static.figma.com/font/Urbanist_wght__2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans Math:Regular';
+  src: url('https://static.figma.com/font/NotoSansMath-Regular_1') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans Symbols2:Regular';
+  src: url('https://static.figma.com/font/NotoSansSymbols2-Regular_5') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans Symbols:Medium';
+  src: url('https://static.figma.com/font/NotoSansSymbols-VF_2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans:Medium';
+  src: url('https://static.figma.com/font/NotoSans-VF_3') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-medium: 'Urbanist:Medium', system-ui, sans-serif;
+  --font-semi: 'Urbanist:SemiBold', system-ui, sans-serif;
+  --font-title: 'Urbanist:Bold', system-ui, sans-serif;
+  --font-assistant-body: 'Urbanist:Regular', system-ui, sans-serif;
+  --font-rating-symbol: 'Noto Sans Symbols:Medium', 'Noto Sans Symbols2:Regular', 'Noto Sans Math:Regular', 'Noto Sans:Medium', sans-serif;
+  --color-mova: #e21220;
+  --color-ink: #212121;
+  --color-copy: #424242;
+  --animate-dissolve: dissolve 180ms cubic-bezier(0, 0, .58, 1) both;
+  --animate-select-chip: select-chip 150ms linear both;
+}
+
+@keyframes dissolve {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes select-chip {
+  0% { background-color: #fff; color: #e21220; }
+  22.222% { background-color: #ee737b; color: #f39ea4; }
+  44.444% { background-color: #e4212e; color: #fdf0f1; }
+  66.666%, 100% { background-color: #e21220; color: #fff; }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar {
+    display: none;
+  }
+
+  body {
+    @apply bg-white text-ink;
+    font-family: var(--font-medium);
+    font-weight: 500;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
