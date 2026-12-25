@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">MOVA</title>
+  <rect width="64" height="64" rx="14" fill="#111111"/>
+  <path fill="#E21220" transform="translate(8 8) scale(1.6)" d="M3.5 26V4H8.9L15 18.2L21.1 4H26.5V26H21.9V13.1L16.4 26H13.6L8.1 13.1V26H3.5Z"/>
+</svg>
