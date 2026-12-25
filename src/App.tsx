@@ -1,0 +1,1131 @@
+import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
+
+const asset = (file: string) => `/assets/${file}`
+const normalize = (text: string) => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+const icons = {
+  mark: '3eae34ae6a3b2e33.svg', search: 'cc17a00829d0f711.svg', field: '90ea106552c8fe3e.svg',
+  bell: '6a7210ac4cab8ead.svg', play: 'dedf19246dba65f1.svg', bigPlay: '4e72fbaddd067576.svg',
+  spark: '82d4c24f1712db4b.svg', close: '2f5fdb0e2c94eb2b.svg', home: '164add06ec670033.svg',
+  homeOn: '09f81891772e1df4.svg', explore: '23bb8bf02cbe9b99.svg', exploreOn: '4898a02ad335e376.svg',
+  list: '4790130452e0f463.svg', downloads: '26c73ce62a838e7c.svg', profile: '70ae91d254032938.svg',
+  back: '41026535e17d1079.svg', cast: '5730c9b4ac2efb89.svg', muted: 'cb5915e45b6914ec.svg',
+  bookmark: '763c21fcda4a0364.svg', share: 'd5d228aaa6d75af5.svg', star: '21068f6f6dd03677.svg',
+  chevron: 'ae7c9f51bf461a66.svg', download: '879fc005c0152f84.svg',
+  searchClose: '1faec73ae8779fc2.svg', thinking: '64593b08d13a98d5.svg',
+  assistantMic: '7902ccb76201d870.svg', listeningMic: 'e1cbb186c85e775e.svg', assistantStop: '967713c76e92d9f0.svg',
+  sendIdle: 'c49192abb2409e00.svg', sendActive: 'c1c0a9c1503f3bcb.svg', quickStar: '7380781c6d234f50.svg',
+  trend: 'c3c2383662b7332a.svg', clock: '1b1a841e4b346e45.svg', historySpark: '189ad39f9079695b.svg',
+  historyArrow: '8c7464f50505002e.svg', responseSpark: '4b5747c40d08f8cc.svg',
+} as const
+
+type Person = { name: string; role: string; image?: string }
+type Movie = {
+  id: string; title: string; poster?: string; backdrop?: string; score?: string; overview?: string
+  year?: string; runtime?: string; genres?: string; clues?: string[]; cast?: Person[]; language?: string; catalogPage?: number
+  popularity?: number
+}
+
+const makeMovie = (id: string, title: string, poster: string, score?: string, extras: Partial<Movie> = {}): Movie =>
+  ({ id, title, poster: asset(poster), score, ...extras })
+const demoClues = ['Comedy', 'Love', 'Two lovers in one movie']
+const [comedy, love, lovers] = demoClues
+const featured = makeMovie('thugs', 'Thugs of Hindustan', '1005704b3630fdec.png', '9.6', { year: '2018', genres: 'Action, Thriller, Romance', overview: 'A band of rebels takes on the British East India Company in this high-seas adventure.' })
+const avatar = makeMovie('avatar', 'Avatar: The Way of Water', 'c407e9686a7ea0ab.png', '9.8', {
+  year: '2022', genres: 'Action, Superhero, Science Fiction, Romance, Thriller',
+  overview: 'Jake Sully and Neytiri have formed a family and are doing everything to stay together. When a familiar threat returns, they flee into the regions of Pandora and seek refuge with the ocean-dwelling Metkayina clan.',
+  cast: [
+    { name: 'James Cameron', role: 'Director', image: asset('041923b0ead7615e.png') },
+    { name: 'Sam Worthington', role: 'Cast', image: asset('260a9f909af4847f.png') },
+    { name: 'Zoe Saldana', role: 'Cast', image: asset('e58ed596929ca9a3.png') },
+    { name: 'Sigourney Weaver', role: 'Cast', image: asset('3ca03c5b3fa9e1a6.png') },
+  ],
+})
+const continuing = [
+  makeMovie('wick', 'John Wick', 'e299ebe14ae96002.png', '9.3', { year: '2014', genres: 'Action, Thriller', overview: 'A retired hitman returns to the criminal underworld to avenge the loss of his dog.' }),
+  makeMovie('avengers', 'The Avengers', '5066a4d9c6d14481.png', '9.8', { year: '2012', genres: 'Action, Science Fiction', overview: 'Nick Fury assembles an unlikely team of heroes to stop Loki and an invading army.' }),
+  makeMovie('panther', 'Black Panther', '654a8913ed9e1362.png', '8.2', { year: '2018', genres: 'Action, Science Fiction', overview: 'T’Challa returns to Wakanda to take the throne, only to face a challenger who would change the country’s future.' }),
+]
+const exploreCardSamples: Partial<Record<string, { score: string; runtime: string; overview: string }>> = {
+  wick: { score: '9.6', runtime: '2h 30min', overview: 'Best Sniper in the world' },
+}
+const mood = [
+  makeMovie('cloned', 'They Cloned Tyrone', 'e6f2fbb22b645106.png', '9.3', { year: '2023', genres: 'Comedy, Science Fiction', clues: [comedy], overview: 'Three unlikely allies uncover a cloning conspiracy hidden beneath their neighborhood.' }),
+  makeMovie('kalki', 'Kalki 2898 AD', '7c0ba9482a569cd4.png', '9.7', { year: '2024', genres: 'Action, Science Fiction', overview: 'In a dystopian future, a bounty hunter pursues a woman whose child could change the world.' }),
+  makeMovie('jurassic', 'Jurassic Park', 'e22e3e8947773bbc.png', '9.6', { year: '1993', genres: 'Adventure, Science Fiction', overview: 'A preview tour of an island theme park becomes a fight for survival when its cloned dinosaurs break loose.' }),
+]
+const weekly = [
+  makeMovie('batman', 'The Batman', '280d2b1c4980eff7.png', '9.8', { year: '2022', genres: 'Action, Thriller', overview: 'Batman follows cryptic clues from the Riddler into the heart of Gotham’s corruption.' }),
+  makeMovie('kahaani', 'Kahaani', '8e7471d25bd02952.png', '9.7', { year: '2012', genres: 'Mystery, Thriller', overview: 'A pregnant woman arrives in Kolkata looking for her missing husband, but no one admits to knowing him.' }),
+  featured,
+]
+const matches = [
+  makeMovie('bawaal', 'Bawaal', '6146c0f17fa7190e.png', '6.6', { year: '2023', runtime: '2h 17min', overview: 'A trip to Europe tests a troubled marriage.', clues: [comedy, love] }),
+  makeMovie('golmaal', 'Golmaal 5', 'b7628f394700c5c0.png', undefined, { runtime: '2h 32min', overview: 'Gopal and his gang return for more chaos.', clues: [comedy] }),
+  makeMovie('jersey', 'Jersey', '995f1ece17380c33.png', '7.3', { year: '2022', runtime: '2h 50min', overview: 'A former cricketer makes a comeback for his son.', clues: [comedy, love] }),
+  makeMovie('good-newwz', 'Good Newwz', '9b23637662a8b7f4.png', '6.8', { year: '2019', runtime: '2h 14min', overview: 'An IVF mix-up brings two couples together.', clues: [comedy, love, lovers] }),
+]
+const related = [
+  makeMovie('lightyear', 'Lightyear', '19067ced818c22f8.png', '9.7', { year: '2022', genres: 'Adventure, Animation, Science Fiction', overview: 'Stranded on a hostile planet, a space ranger’s attempts to get his crew home send him years into the future.' }),
+  makeMovie('strange', 'Doctor Strange in the Multiverse of Madness', 'ff2e2515d9d21d85.png', '9.8', { year: '2022', genres: 'Action, Fantasy', overview: 'Doctor Strange protects a teenager who can travel between universes from a threat that follows them across realities.' }),
+]
+const localMovies = [...matches, featured, ...continuing, ...mood, ...weekly.slice(0, 2), avatar, ...related]
+const shelfSize = 7
+function uniqueMovies(movies: Movie[]) {
+  const titles = new Set<string>()
+  return movies.filter(movie => {
+    const title = normalize(movie.title)
+    if (titles.has(title)) return false
+    titles.add(title)
+    return true
+  })
+}
+const fillShelf = (primary: Movie[], fallback: Movie[] = []) => uniqueMovies([...primary, ...fallback]).slice(0, shelfSize)
+const homeShelves = [
+  { title: 'Continue watching', movies: fillShelf([...continuing, avatar, ...related, featured]) },
+  { title: 'Your Previous Mood', movies: fillShelf([...mood, ...matches]) },
+  { title: 'Top Movies This Week', movies: fillShelf([...weekly, avatar, ...related, continuing[2]]) },
+]
+const heroMovies = [featured, avatar, weekly[0], mood[1], mood[2]]
+const heroInterval = 30_000 / heroMovies.length
+type Pick = [id: string, title: string, year: string, image: string, overview: string]
+const filmPicks = (genres: string, picks: Pick[]): Movie[] => picks.map(([id, title, year, image, overview]) => ({
+  id: `pick-${id}`, title, year, overview, genres, poster: `https://image.tmdb.org/t/p/w500/${image}.jpg`,
+}))
+const comedyPicks = filmPicks('Comedy', [
+  ['groundhog', 'Groundhog Day', '1993', 'gCgt1WARPZaXnq523ySQEUKinCs', 'A cynical weatherman keeps waking up on the same day in a small Pennsylvania town.'],
+  ['superbad', 'Superbad', '2007', 'ek8e8txUyUwd2BNqj6lFEerJfbq', 'Two best friends try to make the most of one last party before graduation.'],
+  ['game-night', 'Game Night', '2018', '85R8LMyn9f2Lev2YPBF8Nughrkv', 'A group of friends mistakes a real kidnapping for part of their game night.'],
+  ['grand-budapest', 'The Grand Budapest Hotel', '2014', 'eWdyYQreja6JGCzqHWXpWHDrrPo', 'A meticulous concierge and his lobby boy are swept up in a dispute over a valuable painting.'],
+])
+const thrillerPicks = filmPicks('Thriller, Mystery', [
+  ['gone-girl', 'Gone Girl', '2014', 'ts996lKsxvjkO2yiYG0ht4qAicO', 'A woman disappears on her wedding anniversary and suspicion turns toward her husband.'],
+  ['prisoners', 'Prisoners', '2013', 'uhviyknTT5cEQXbn6vWIqfM4vGm', 'A desperate father takes matters into his own hands after two children go missing.'],
+  ['nightcrawler', 'Nightcrawler', '2014', 'j9HrX8f7GbZQm1BrBiR40uFQZSb', 'An ambitious freelancer films crime scenes for the Los Angeles evening news.'],
+  ['zodiac', 'Zodiac', '2007', '6YmeO4pB7XTh8P8F960O1uA14JO', 'A cartoonist, a reporter, and detectives try to identify a killer who sends coded letters.'],
+])
+const ghostPicks = filmPicks('Supernatural, Ghosts', [
+  ['conjuring', 'The Conjuring', '2013', 'wVYREutTvI2tmxr6ujrHT704wGF', 'Paranormal investigators help a family terrorized by a presence in its farmhouse.'],
+  ['others', 'The Others', '2001', 'p8g1vlTvpM6nr2hMMiZ1fUlKF0D', 'A mother and her children begin to suspect their isolated home is haunted.'],
+  ['sixth-sense', 'The Sixth Sense', '1999', 'vOyfUXNFSnaTk7Vk5AjpsKTUWsu', 'A child psychologist meets a boy who says he can see ghosts.'],
+  ['insidious', 'Insidious', '2011', 'tmlDFIUpGRKiuWm9Ixc6CYDk4y0', 'A family searches for their son in a realm inhabited by restless spirits.'],
+  ['poltergeist', 'Poltergeist', '1982', '4eMN3GANH5GG4kXdHkrTZEUuQ9M', 'A family’s suburban home is invaded by spirits that take their youngest daughter.'],
+  ['haunting', 'The Haunting', '1999', 'xwLldS5JnB4441iS50ha9ZrkaA8', 'Volunteers in a sleep study discover that the mansion hosting them is haunted.'],
+  ['woman-in-black', 'The Woman in Black', '2012', 'peKkO5lYyyZ7flxeFuXoZPXArXo', 'A young lawyer encounters a vengeful ghost in an isolated village.'],
+])
+const sciencePicks = filmPicks('Science Fiction', [
+  ['interstellar', 'Interstellar', '2014', 'yQvGrMoipbRoddT0ZR8tPoR7NfX', 'A former pilot joins a mission through a wormhole to find a new home for humanity.'],
+  ['arrival', 'Arrival', '2016', 'pEzNVQfdzYDzVK0XqxERIw2x2se', 'A linguist tries to understand visitors from space before fear sparks a global conflict.'],
+])
+const romancePicks = filmPicks('Romance, Drama', [
+  ['past-lives', 'Past Lives', '2023', 'k3waqVXSnvCZWfJYNtdamTgTtTA', 'Two childhood friends reunite in New York. Their reunion forms a quiet love triangle with Nora’s husband.'],
+  ['challengers', 'Challengers', '2024', 'H6vke7zGiuLsz4v4RPeReb9rsv', 'A tennis coach and two former friends revisit a years-long love triangle on the court.'],
+])
+const seriesPicks: Movie[] = ([
+  ['severance', 'Severance', '2022', '548/1371406', 'Office workers whose work and personal memories are separated begin to question their employer.'],
+  ['bear', 'The Bear', '2022', '629/1574642', 'A fine-dining chef returns to Chicago to run his family’s sandwich shop.'],
+  ['last-of-us', 'The Last of Us', '2023', '563/1409008', 'A smuggler escorts a teenage girl across a country transformed by a pandemic.'],
+  ['shogun', 'Shōgun', '2024', '506/1265637', 'A shipwrecked navigator arrives in Japan as rival lords prepare for war.'],
+  ['andor', 'Andor', '2022', '564/1411766', 'Cassian Andor is drawn into the growing rebellion against the Empire.'],
+  ['slow-horses', 'Slow Horses', '2022', '641/1604425', 'A team of sidelined British intelligence agents ends up at the center of a dangerous case.'],
+  ['only-murders', 'Only Murders in the Building', '2021', '652/1630933', 'Three true-crime fans investigate a suspicious death in their apartment building.'],
+] satisfies Pick[]).map(([id, title, year, image, overview]) => ({
+  id: `series-${id}`, title, year, overview, genres: 'TV Series', poster: `https://static.tvmaze.com/uploads/images/medium_portrait/${image}.jpg`,
+}))
+type CatalogSection = { id: string; title: string; picks: Movie[]; clues?: RegExp }
+const catalogSections: CatalogSection[] = [
+  { id: 'comedy', title: 'Comedy', picks: [matches[3], mood[0], ...comedyPicks, matches[1]], clues: /\b(?:comed(?:y|ies|ian)|hilarious|slapstick|satir(?:e|ical))\b/ },
+  { id: 'series', title: 'Top Series This Week', picks: seriesPicks },
+  { id: 'action', title: 'Action', picks: [...continuing, weekly[0], mood[1], featured, related[1]], clues: /\b(?:assassins?|mercenar(?:y|ies)|martial arts|gunfights?|special forces|action packed)\b/ },
+  { id: 'thriller', title: 'Thriller', picks: [...thrillerPicks, weekly[1], continuing[0], weekly[0]], clues: /\b(?:thriller|serial killer|hostage|blackmail(?:s|ed)?|conspiracy)\b/ },
+  { id: 'ghost', title: 'Ghost Movies', picks: ghostPicks, clues: /\b(?:ghosts?|haunted|haunting|poltergeists?|paranormal)\b/ },
+  { id: 'science', title: 'Sci-Fi', picks: [...sciencePicks, avatar, mood[1], mood[2], related[0], mood[0]], clues: /\b(?:science fiction|sci fi|spaceships?|spacecraft|extraterrestrial|dystopi(?:a|an)|time travel)\b/ },
+]
+const exampleQuery = 'i wnat a comedy movie which have govinda and madhuri'
+const actor = (name: string): Person => ({ name, role: 'Cast' })
+const exampleMatches = [
+  { movie: makeMovie('bade-miyan', 'Bade Miyan Chote Miyan', 'da9b8a0dfbfa074d.png', '6.1', { year: '1998', runtime: '2h 22m', language: 'hi', genres: 'Action, Comedy', overview: 'Lookalikes turn a police case into chaos.', cast: [actor('Govinda'), actor('Madhuri Dixit')] }), reason: 'Govinda stars; Madhuri has a cameo.', percent: 91 },
+  { movie: makeMovie('izzatdaar', 'Izzatdaar', '79801687fe44373f.png', '5.3', { year: '1990', runtime: '2h 53m', language: 'hi', genres: 'Action, Drama', overview: 'A wronged man seeks revenge.', cast: [actor('Govinda'), actor('Madhuri Dixit')] }), reason: 'Both actors star; it’s an action drama.', percent: 73 },
+  { movie: makeMovie('coolie-1995', 'Coolie No. 1', '1f3980e488054e06.png', '6.6', { year: '1995', runtime: '2h 41m', language: 'hi', genres: 'Comedy, Romance', overview: 'A porter poses as a rich suitor.', cast: [actor('Govinda')] }), reason: 'Govinda + slapstick comedy.', percent: 86 },
+  { movie: makeMovie('dulhe-raja', 'Dulhe Raja', '5e6f16847e0ff78e.png', '6.8', { year: '1998', runtime: '2h 40m', language: 'hi', genres: 'Comedy', overview: 'A food-stall owner clashes with a hotelier.', cast: [actor('Govinda')] }), reason: 'Govinda + over-the-top rivalry.', percent: 84 },
+  { movie: makeMovie('hum-aapke', 'Hum Aapke Hain Koun..!', '92e078b2160aecb4.png', '7.5', { year: '1994', runtime: '3h 19m', language: 'hi', genres: 'Comedy, Family, Romance', overview: 'A wedding brings two families together.', cast: [actor('Madhuri Dixit')] }), reason: 'Madhuri + lighthearted family romance.', percent: 77 },
+]
+const catalogMovies = uniqueMovies([...localMovies, ...catalogSections.flatMap(section => section.picks), ...romancePicks, ...exampleMatches.map(match => match.movie)])
+const sectionMovies = (section: CatalogSection, live: Movie[]) => {
+  const matcher = section.clues
+  return uniqueMovies([...live.filter(movie => matcher?.test(normalize(`${movie.title} ${movie.overview || ''}`))), ...section.picks])
+}
+const movieHash = (movie: Movie) => `#${new URLSearchParams({ movie: movie.id, ...(movie.catalogPage ? { page: String(movie.catalogPage) } : {}) })}`
+const trailers = [
+  { title: 'Trailer 3: Final', duration: '1m 45s', image: 'c88ade323f46c630.png', video: 'o5F8MOz_IDw', update: true },
+  { title: 'Trailer 2', duration: '1m 24s', image: '38900720b73f4466.png', video: 'd9MyW72ELq0', update: false },
+]
+const API = 'https://jsonfakery.com/movies/paginated'
+const initialCatalogPages = [1, 2, 3, 4, 5]
+const safeImage = (url?: string) => url?.startsWith('https://') ? url : undefined
+type MovieRecord = {
+  id: string; movie_id: string; original_title: string; overview?: string; poster_path?: string; backdrop_path?: string
+  release_date?: string; vote_average?: string; original_language?: string; popularity?: string | number
+  casts?: { name: string; character?: string; profile_path?: string }[]
+}
+type Page = { data: MovieRecord[]; next_page_url?: string | null }
+function parseMovie(record: MovieRecord, catalogPage: number): Movie {
+  return {
+    id: `live-${record.movie_id || record.id}`, title: record.original_title, overview: record.overview,
+    poster: safeImage(record.poster_path), backdrop: safeImage(record.backdrop_path),
+    score: record.vote_average && Number.isFinite(Number(record.vote_average)) ? Number(record.vote_average).toFixed(1) : undefined,
+    year: record.release_date?.match(/\b\d{4}\b/)?.[0], language: record.original_language, catalogPage,
+    popularity: record.popularity == null ? undefined : Number(record.popularity) || 0,
+    cast: record.casts?.filter(person => person.name).slice(0, 8).map(person => ({ name: person.name, role: person.character || 'Cast', image: safeImage(person.profile_path) })),
+  }
+}
+
+function Icon({ name }: { name: keyof typeof icons }) {
+  return <img aria-hidden="true" alt="" className="shrink-0" src={asset(icons[name])} />
+}
+function Artwork({ src, label, className = '', lazy = false }: { src?: string; label: string; className?: string; lazy?: boolean }) {
+  const [failed, setFailed] = useState(false)
+  return src && !failed ? <img src={src} alt="" draggable={false} className={className} loading={lazy ? 'lazy' : undefined} onError={() => setFailed(true)} /> :
+    <span className={`${className} grid place-items-center bg-[#282427] p-3 text-center font-title text-sm font-bold text-white`}>{label}</span>
+}
+const iconButton = 'grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/10'
+const redButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-mova px-4 font-title text-sm font-bold text-white transition-colors hover:bg-[#bd0f1b]'
+const heading = 'font-title text-xl leading-6 font-bold'
+const pageWidth = 'mx-auto w-full max-w-[1200px] px-6'
+const tabs = [
+  { id: 'home', text: 'Home', icon: 'home', active: 'homeOn' },
+  { id: 'explore', text: 'Explore', icon: 'explore', active: 'exploreOn' },
+  { id: 'list', text: 'My List', icon: 'list', active: 'list' },
+  { id: 'downloads', text: 'Download', icon: 'downloads', active: 'downloads' },
+  { id: 'profile', text: 'Profile', icon: 'profile', active: 'profile' },
+] as const
+type Tab = typeof tabs[number]['id']
+
+function Navigation({ tab, navigate }: { tab: Tab; navigate: (tab: Tab) => void }) {
+  return <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-20 border-t border-[#f1f1f1] bg-white pb-[env(safe-area-inset-bottom)]">
+    <div className="mx-auto grid max-w-[680px] grid-cols-5 px-3 sm:px-6">
+      {tabs.map(item => <button key={item.id} aria-current={item.id === tab ? 'page' : undefined} onClick={() => navigate(item.id)}
+        className={`flex min-h-[68px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-2 font-semi text-[10px] leading-[14px] font-semibold transition-colors hover:bg-[#f8f8f8] sm:text-sm ${item.id === tab ? 'text-mova' : 'text-[#666]'}`}>
+        <Icon name={item.id === tab ? item.active : item.icon} />{item.text}
+      </button>)}
+    </div>
+  </nav>
+}
+
+function MovieCard({ movie, open, compact = false, shape = 'result' }: { movie: Movie; open: (movie: Movie) => void; compact?: boolean; shape?: 'rail' | 'result' | 'similar' | 'explore' }) {
+  const explore = shape === 'explore'
+  const sample = explore ? exploreCardSamples[movie.id] : undefined
+  const score = sample?.score || movie.score
+  return <button aria-label={`View ${movie.title}`} onClick={() => open(movie)} className="group block w-full min-w-0 rounded-xl text-left">
+    <span className={`relative block overflow-hidden rounded-xl bg-[#282427] ${shape === 'rail' ? 'aspect-[3/4]' : shape === 'similar' ? 'aspect-[186/229]' : 'aspect-[182/200]'}`}>
+      <Artwork key={movie.poster || movie.backdrop} src={movie.poster || movie.backdrop} label={movie.title} lazy className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+      <span className={`absolute rounded-md bg-mova font-title text-[10px] leading-[14px] font-bold text-white ${explore ? 'top-3 left-3 grid h-6 w-[34px] place-items-center' : `px-2.5 py-[5px] ${shape === 'rail' ? 'top-2 left-2' : 'top-3 left-3'}`}`}>{score || '—'}</span>
+    </span>
+    {explore ? <span className="mt-3 block">
+      <span className="flex min-w-0 items-center justify-between gap-2">
+        <span title={movie.title} className="min-w-0 truncate font-title text-lg leading-[22px] font-bold text-black">{movie.title}</span>
+        <span className="shrink-0 whitespace-nowrap font-[family-name:var(--font-medium)] text-xs leading-[18px] font-[500] tracking-[.02em] text-mova">{sample?.runtime || movie.runtime || 'Runtime TBA'}</span>
+      </span>
+      <span className="mt-1 block truncate font-[family-name:var(--font-medium)] text-xs leading-[18px] font-[500] tracking-[.02em] text-copy">{sample?.overview || movie.overview?.trim() || 'Synopsis coming soon.'}</span>
+    </span> : !compact && <span className="mt-3 block">
+      <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span className="font-title text-lg leading-[22px] font-bold text-black">{movie.title}</span>
+        {movie.runtime && <span className="text-xs leading-[18px] text-mova">{movie.runtime}</span>}
+      </span>
+      {movie.overview && <span className="mt-1 block line-clamp-2 text-xs leading-[18px] tracking-[.02em] text-copy md:text-sm md:leading-5">{movie.overview}</span>}
+    </span>}
+  </button>
+}
+function MovieGrid({ movies, open, similar = false, explore = false }: { movies: Movie[]; open: (movie: Movie) => void; similar?: boolean; explore?: boolean }) {
+  return <div className={`grid grid-cols-2 items-start ${similar ? 'gap-2 sm:grid-cols-3 lg:grid-cols-4' : 'gap-4 sm:grid-cols-3 lg:grid-cols-4'}`}>
+    {movies.map(movie => <MovieCard key={movie.id} movie={movie} open={open} compact={similar} shape={similar ? 'similar' : explore ? 'explore' : 'result'} />)}
+  </div>
+}
+function HomeHero({ open, explore, notify }: { open: (movie: Movie) => void; explore: () => void; notify: () => void }) {
+  const [index, setIndex] = useState(0)
+  const [autoplay, setAutoplay] = useState<boolean | null>(null)
+  const [reducedMotion, setReducedMotion] = useState(true)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const gesture = useRef<{ pointer: number; x: number; y: number } | null>(null)
+  const active = heroMovies[index]
+  const rotates = autoplay ?? !reducedMotion
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => setReducedMotion(preference.matches)
+    sync()
+    preference.addEventListener('change', sync)
+    return () => preference.removeEventListener('change', sync)
+  }, [])
+
+  useEffect(() => {
+    if (!rotates || hovered || focused || dragging) return
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setIndex(current => (current + 1) % heroMovies.length)
+    }, heroInterval)
+    return () => window.clearInterval(timer)
+  }, [index, rotates, hovered, focused, dragging])
+
+  function step(direction: number) {
+    setIndex(current => (current + direction + heroMovies.length) % heroMovies.length)
+  }
+  function startDrag(event: PointerEvent<HTMLElement>) {
+    if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('button')) return
+    gesture.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY }
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setDragging(true)
+  }
+  function endDrag(event: PointerEvent<HTMLElement>, swipe = false) {
+    const start = gesture.current
+    if (!start || start.pointer !== event.pointerId) return
+    gesture.current = null
+    setDragging(false)
+    const offsetX = event.clientX - start.x
+    const offsetY = event.clientY - start.y
+    if (swipe && Math.abs(offsetX) >= 40 && Math.abs(offsetX) > Math.abs(offsetY) * 1.25) step(offsetX < 0 ? 1 : -1)
+  }
+
+  return <section aria-label="Featured movies" aria-roledescription="carousel"
+    onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true) }}
+    onPointerLeave={event => { if (event.pointerType === 'mouse') setHovered(false) }}
+    onPointerDown={startDrag} onPointerUp={event => endDrag(event, true)}
+    onPointerCancel={event => endDrag(event)} onLostPointerCapture={event => endDrag(event)}
+    onFocus={event => { if (event.target.matches(':focus-visible')) setFocused(true) }}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}
+    onKeyDown={event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      event.preventDefault()
+      step(event.key === 'ArrowLeft' ? -1 : 1)
+    }}
+    onDragStart={event => event.preventDefault()}
+    className={`relative isolate mx-auto flex min-h-[360px] max-w-[1200px] touch-pan-y select-none flex-col justify-between overflow-hidden bg-[#201d18] text-white sm:min-h-[400px] sm:rounded-b-2xl lg:min-h-[455px] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}>
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+      <div key={active.id} className="absolute inset-0 motion-safe:animate-dissolve">
+        <Artwork src={active.backdrop || active.poster} label={active.title} className="absolute inset-0 h-full w-full object-cover object-[center_28%] sm:left-auto sm:w-[79%] lg:w-[72%]" />
+      </div>
+      <div className="absolute inset-0 bg-[linear-gradient(0deg,#15120f_0%,#15120fee_22%,#15120f16_68%,#15120fb8_100%)] sm:bg-[linear-gradient(90deg,#201d18_8%,#201d18ef_27%,#201d1826_76%),linear-gradient(0deg,#15120fcf,transparent_58%,#15120f5e)]" />
+    </div>
+    <header className="flex items-center justify-between px-5 pt-[clamp(24px,10vw,56px)] sm:px-10 sm:pt-6">
+      <span aria-label="Mova" role="img"><Icon name="mark" /></span>
+      <div className="flex gap-1">
+        <button aria-label="Search movies" onClick={explore} className={`${iconButton} hover:bg-white/20`}><Icon name="search" /></button>
+        <button aria-label="Notifications" onClick={notify} className={`${iconButton} hover:bg-white/20`}><Icon name="bell" /></button>
+      </div>
+    </header>
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-3 px-5 pb-5 sm:gap-6 sm:px-10 sm:pb-8">
+      <div className="min-w-0 space-y-2.5">
+        <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
+          <span className="rounded-full bg-black/70 px-2.5 py-1">Featured</span>
+          <span className="tabular-nums">{String(index + 1).padStart(2, '0')} / {String(heroMovies.length).padStart(2, '0')}</span>
+        </div>
+        <div aria-live={!rotates || hovered || focused || dragging ? 'polite' : 'off'} aria-atomic="true" className="space-y-1">
+          <h1 className="wrap-anywhere font-title text-2xl leading-tight font-bold sm:text-4xl lg:text-5xl">{active.title}</h1>
+          <p className="text-sm leading-5">{[active.year, active.genres].filter(Boolean).join(' · ')}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className={redButton} aria-label={`Play: ${active.title}`} onClick={() => open(active)}><Icon name="play" />Play</button>
+          <button type="button" aria-label={rotates ? 'Pause featured movies' : 'Play featured movies'} onClick={() => setAutoplay(!rotates)}
+            className="grid size-11 place-items-center rounded-full border border-white/60 bg-black/60 text-white hover:bg-black">
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 fill-current">{rotates ? <path d="M5 4h3v12H5zm7 0h3v12h-3z" /> : <path d="M6 3.5 16 10 6 16.5z" />}</svg>
+          </button>
+        </div>
+      </div>
+      <ul aria-label="Choose a featured movie" className="grid gap-1 rounded-xl bg-black/65 p-1.5">
+        {heroMovies.map((movie, position) => <li key={movie.id}>
+          <button type="button" onClick={() => setIndex(position)} aria-label={`Show ${movie.title}`} aria-current={position === index ? 'true' : undefined}
+            className={`relative block h-11 w-12 rounded-md border-2 bg-[#26221e] hover:border-white sm:h-[50px] sm:w-[68px] ${position === index ? 'border-white ring-1 ring-white' : 'border-transparent'}`}>
+            <Artwork src={movie.poster || movie.backdrop} label={movie.title} className="size-full rounded-sm object-cover object-[center_25%]" />
+          </button>
+        </li>)}
+      </ul>
+    </div>
+  </section>
+}
+
+function Shelf({ title, movies, open, seeAll }: { title: string; movies: Movie[]; open: (movie: Movie) => void; seeAll: () => void }) {
+  const drag = useRef<{ id: number; origin: number; scroll: number; lastX: number; lastTime: number; speed: number } | null>(null)
+  const moved = useRef(false)
+  const [dragging, setDragging] = useState(false)
+  const scrollBehavior = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+  function dragStart(event: PointerEvent<HTMLUListElement>) {
+    moved.current = false
+    const list = event.currentTarget
+    if (event.pointerType !== 'mouse' || event.button !== 0 || list.scrollWidth <= list.clientWidth) return
+    list.scrollTo({ left: list.scrollLeft, behavior: 'instant' })
+    drag.current = { id: event.pointerId, origin: event.clientX, scroll: list.scrollLeft, lastX: event.clientX, lastTime: event.timeStamp, speed: 0 }
+  }
+  function dragMove(event: PointerEvent<HTMLUListElement>) {
+    const gesture = drag.current
+    if (!gesture || gesture.id !== event.pointerId || !(event.buttons & 1)) return
+    const offset = event.clientX - gesture.origin
+    if (!moved.current && Math.abs(offset) < 6) return
+    const list = event.currentTarget
+    if (!moved.current) {
+      moved.current = true
+      list.setPointerCapture(event.pointerId)
+      setDragging(true)
+    }
+    list.scrollLeft = gesture.scroll - offset
+    gesture.speed = (gesture.lastX - event.clientX) / Math.max(8, event.timeStamp - gesture.lastTime)
+    gesture.lastX = event.clientX
+    gesture.lastTime = event.timeStamp
+  }
+  function dragEnd(event: PointerEvent<HTMLUListElement>, glide = false) {
+    const gesture = drag.current
+    if (!gesture || gesture.id !== event.pointerId) return
+    drag.current = null
+    setDragging(false)
+    const list = event.currentTarget
+    if (list.hasPointerCapture(event.pointerId)) list.releasePointerCapture(event.pointerId)
+    if (glide && moved.current && event.timeStamp - gesture.lastTime < 80 && scrollBehavior() === 'smooth') {
+      list.scrollBy({ left: Math.max(-210, Math.min(210, gesture.speed * 100)), behavior: 'smooth' })
+    }
+  }
+  const railId = `shelf-${normalize(title).replaceAll(' ', '-')}`
+  return <section className="min-w-0" aria-labelledby={`${railId}-title`}>
+    <div className="mb-3 flex items-center justify-between gap-2">
+      <h2 id={`${railId}-title`} className={heading}>{title}</h2>
+      <button onClick={seeAll} aria-label={`See all: ${title}`} className="min-h-11 shrink-0 rounded font-title text-sm font-bold text-mova hover:underline">See all</button>
+    </div>
+    <ul id={railId} aria-label={title} tabIndex={0}
+      onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={event => dragEnd(event, true)} onPointerCancel={event => dragEnd(event)}
+      onPointerLeave={event => { if (!moved.current) dragEnd(event) }} onLostPointerCapture={event => dragEnd(event)}
+      onClickCapture={event => { if (moved.current && event.detail > 0) { event.preventDefault(); event.stopPropagation(); moved.current = false } }}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        event.preventDefault()
+        const list = event.currentTarget
+        const step = (list.children[1] as HTMLElement | undefined)?.offsetLeft ?? list.clientWidth
+        list.scrollBy({ left: event.key === 'ArrowLeft' ? -step : step, behavior: scrollBehavior() })
+      }}
+      className={`relative -ml-1 -mr-(--shelf-gutter) flex select-none items-start gap-2 overflow-x-auto overscroll-x-contain py-1 pl-1 [--shelf-gutter:max(1.5rem,calc(50cqw-600px+1.5rem))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:gap-4 ${dragging ? 'cursor-grabbing [&_button]:cursor-grabbing' : 'cursor-grab [&_button]:cursor-grab'}`}>
+      {movies.map(movie => <li key={movie.id} className="w-[30%] min-w-24 shrink-0 last:mr-(--shelf-gutter) sm:w-36 lg:w-44">
+        <MovieCard movie={movie} open={open} compact shape="rail" />
+      </li>)}
+    </ul>
+  </section>
+}
+
+type Sheet = { title: string; text?: string; movie?: Movie; video?: string; rating?: string }
+function Dialog({ sheet, close, children }: { sheet: Sheet | null; close: () => void; children?: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = dialog.current
+    if (sheet && element && !element.open) element.showModal()
+    if (!sheet && element?.open) element.close()
+  }, [sheet])
+  return <dialog ref={dialog} aria-labelledby="dialog-title" onCancel={close} onClick={event => { if (event.target === event.currentTarget) close() }}
+    className="m-auto max-h-[90dvh] w-[calc(100%-32px)] max-w-xl rounded-2xl text-ink backdrop:bg-black/55">
+    {sheet && <div className="animate-dissolve space-y-4 p-6">
+      <header className="flex items-center justify-between gap-2">
+        <h2 id="dialog-title" className={heading}>{sheet.title}</h2>
+        <button className={iconButton} onClick={close} aria-label="Close dialog"><span aria-hidden="true" className="text-2xl">×</span></button>
+      </header>
+      {sheet.text && <p className="text-sm text-copy">{sheet.text}</p>}
+      {sheet.rating && <p className="font-title text-3xl font-bold text-mova">{sheet.rating} / 10</p>}
+      {sheet.video && <iframe title={sheet.title} src={`https://www.youtube-nocookie.com/embed/${sheet.video}`} allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="aspect-video w-full rounded-xl bg-black" />}
+      {sheet.movie && <a className={redButton} href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${sheet.movie.title} official trailer`)}`} target="_blank" rel="noreferrer">Find an official trailer</a>}
+      {children}
+    </div>}
+  </dialog>
+}
+
+function Detail({ movie, back, open, saved, toggleSave, download, show, suggestions }: {
+  movie: Movie; back: () => void; open: (movie: Movie) => void; saved: boolean; toggleSave: () => void
+  download: () => void; show: (sheet: Sheet) => void; suggestions: Movie[]
+}) {
+  const isAvatar = movie.id === 'avatar'
+  const [tab, setTab] = useState(isAvatar ? 'Trailers' : 'Details')
+  const [expanded, setExpanded] = useState(false)
+  const [selected, setSelected] = useState<string[]>([])
+  const isSeries = movie.id.startsWith('series-')
+  const overview = movie.overview?.trim() || `There’s no synopsis for ${movie.title} yet. Watch the trailer or explore related titles to learn more.`
+  const trailerAction = () => show(isAvatar ? { title: 'Trailer 3: Final', text: 'Official trailer preview', video: trailers[0].video, movie } : { title: `${movie.title} · Trailer`, text: 'Find the official trailer or preview on YouTube.', movie })
+  const metadata = isAvatar ? ['13+', 'United States', 'Subtitle'] : movie.language ? [movie.language.toUpperCase()] : []
+  const detailTabs = isAvatar ? ['Trailers', 'More Like This'] : ['Details', 'Trailers', 'More Like This']
+  const detailFacts = [
+    ['Format', isSeries ? 'TV series' : 'Movie'],
+    ['Release year', movie.year || 'Not listed'],
+    ['Genre', movie.genres || 'Not listed'],
+    ['Runtime', movie.runtime || 'Not listed'],
+    ['Rating', movie.score ? `${movie.score} / 10` : 'Not yet rated'],
+  ]
+  return <article className="mx-auto w-full max-w-[1200px] animate-dissolve pb-10">
+    <div className="relative aspect-[428/320] max-h-[490px] overflow-hidden bg-[#0d1218] sm:aspect-[2/1] sm:rounded-b-2xl">
+      <Artwork key={movie.id} src={movie.backdrop || movie.poster} label={movie.title} className={`absolute inset-0 size-full ${isAvatar ? 'object-cover sm:object-contain' : 'object-cover object-[center_28%]'}`} />
+      <div className="absolute inset-x-6 top-[clamp(24px,17vw,70px)] flex justify-between text-white sm:top-6">
+        <button aria-label="Back" onClick={back} className={`${iconButton} bg-black/20 hover:bg-black/50`}><Icon name="back" /></button>
+        <button aria-label="Casting options" onClick={() => show({ title: 'Cast to a device', text: 'Casting is not available in this prototype. Open an official trailer to use your device’s playback options.', movie })} className={`${iconButton} bg-black/20 hover:bg-black/50`}><Icon name="cast" /></button>
+      </div>
+      <button aria-label="Open trailer with sound controls" onClick={trailerAction} className={`${iconButton} absolute right-6 bottom-[18px] border border-white/20 bg-black/45 text-white hover:bg-black/65`}><Icon name="muted" /></button>
+    </div>
+    <div className="px-6 pt-4 sm:pt-6">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2">
+        <h1 className="min-w-0 flex-1 font-title text-2xl leading-[29px] font-bold">{movie.title}</h1>
+        <div className="flex">
+          <button aria-pressed={saved} aria-label={saved ? 'Remove from My List' : 'Save to My List'} onClick={toggleSave} className={`${iconButton} ${saved ? 'bg-[#fceced]' : ''}`}><Icon name="bookmark" /></button>
+          <button aria-label="Share movie" className={iconButton} onClick={async () => {
+            const url = new URL(window.location.href)
+            url.hash = movieHash(movie)
+            try { await navigator.clipboard.writeText(url.href); show({ title: 'Link copied', text: movie.title }) }
+            catch { show({ title: 'Share movie', text: url.href }) }
+          }}><Icon name="share" /></button>
+        </div>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2.5">
+        {movie.score && <button aria-label={`${movie.score} out of 10 rating`} onClick={() => show({ title: 'Movie rating', rating: movie.score })} className="flex min-h-11 items-center gap-2 rounded text-xs text-mova"><Icon name="star" />{movie.score}<Icon name="chevron" /></button>}
+        {movie.year && <span className="font-semi text-sm font-semibold text-copy">{movie.year}</span>}
+        {metadata.map(label => <button key={label} aria-pressed={selected.includes(label)} onClick={() => setSelected(value => value.includes(label) ? value.filter(item => item !== label) : [...value, label])} className={`flex min-h-11 items-center rounded-md font-semi text-[10px] font-semibold ${selected.includes(label) ? 'text-white' : 'text-mova'}`}>
+          <span className={`rounded-md border border-mova px-2.5 py-2 ${selected.includes(label) ? 'animate-select-chip' : ''}`}>{label}</span>
+        </button>)}
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:max-w-[470px]">
+        <button onClick={trailerAction} className={`${redButton} font-semi text-base font-semibold`}><Icon name="play" />{isAvatar ? 'Play' : 'Watch trailer'}</button>
+        <button onClick={download} className="flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-mova px-2 font-semi text-base font-semibold text-mova transition-colors hover:bg-[#fceced]"><Icon name="download" />Download</button>
+      </div>
+      <div className="mt-5 space-y-1 text-xs leading-[18px] tracking-[.02em] md:max-w-3xl md:text-sm md:leading-5">
+        {movie.genres && <p>Genre: {movie.genres}{isAvatar ? ', ...' : ''}</p>}
+        <p className="text-copy">{!expanded && overview.length > 152 ? `${overview.slice(0, 152).replace(/\s+\S*$/, '')}…` : overview}{overview.length > 152 && <> <button aria-expanded={expanded} onClick={() => setExpanded(x => !x)} className="rounded text-mova hover:underline">{expanded ? 'View Less' : 'View More'}</button></>}</p>
+      </div>
+      {!!movie.cast?.length && <ul aria-label="Cast and crew" className="mt-7 -mr-6 flex gap-5 overflow-x-auto pb-2 pr-6 sm:mr-0">
+        {movie.cast.map(person => <li key={person.name} className="flex shrink-0 items-center gap-3">
+          <Artwork key={person.image} src={person.image} label={person.name.slice(0, 1)} className="size-10 rounded-full object-cover" />
+          <div className="max-w-[76px] text-[10px] leading-3 md:max-w-[112px] md:text-sm md:leading-4"><p className="max-w-[9ch] font-title font-bold">{person.name}</p><p className="mt-1 font-semi font-semibold text-copy">{person.role}</p></div>
+        </li>)}
+      </ul>}
+      <div role="tablist" aria-label="Movie extras" className="mt-3 flex border-b-2 border-[#ededed]">
+        {detailTabs.map((label, index) => <button key={label} id={`extra-${index}`} role="tab" aria-selected={tab === label} aria-controls="extras" tabIndex={tab === label ? 0 : -1} onClick={() => setTab(label)} onKeyDown={event => {
+          if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+            event.preventDefault()
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? detailTabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + detailTabs.length) % detailTabs.length
+            setTab(detailTabs[next]); document.getElementById(`extra-${next}`)?.focus()
+          }
+        }} className={`relative min-h-[53px] flex-1 rounded font-semi text-base font-semibold ${tab === label ? 'text-mova after:absolute after:inset-x-0 after:-bottom-0.5 after:h-1 after:rounded-full after:bg-mova' : 'text-copy'}`}>{label}</button>)}
+      </div>
+      <div id="extras" role="tabpanel" aria-labelledby={`extra-${detailTabs.indexOf(tab)}`} className="pt-6">
+        <div key={tab} className="animate-dissolve">
+          {tab === 'Details' ? <section aria-label={`About ${movie.title}`} className="space-y-5">
+            <h2 className={heading}>About this {isSeries ? 'series' : 'movie'}</h2>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-5 rounded-xl bg-neutral-100 p-4 sm:grid-cols-3 sm:p-5">
+              {detailFacts.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-sm text-copy">{label}</dt><dd className="mt-1 font-semi text-base font-semibold">{value}</dd></div>)}
+            </dl>
+            <div className="flex flex-wrap gap-3">
+              <button aria-pressed={saved} onClick={toggleSave} className={redButton}>{saved ? 'Remove from My List' : 'Add to My List'}</button>
+              <button onClick={() => setTab('More Like This')} className="min-h-11 rounded-full border border-mova px-4 font-semi text-sm font-semibold text-mova hover:bg-[#fceced]">Explore related titles</button>
+            </div>
+          </section> : tab === 'More Like This' ? <MovieGrid movies={suggestions} open={open} similar /> : isAvatar ?
+            <div className="grid gap-3 md:grid-cols-2">{trailers.map(trailer => <button key={trailer.title} onClick={() => show({ title: trailer.title, video: trailer.video, movie })} className="flex items-center gap-5 rounded-xl text-left transition-colors hover:bg-[#f7f7f7]">
+              <span className="relative grid aspect-[150/113] w-[min(42%,150px)] shrink-0 place-items-center overflow-hidden rounded-xl">
+                <Artwork src={asset(trailer.image)} label={trailer.title} className="absolute inset-0 size-full object-cover" />
+                <span className="relative"><Icon name="bigPlay" /></span>
+              </span>
+              <span className="flex flex-col items-start gap-3"><span className="font-title text-lg leading-[22px] font-bold">{trailer.title}</span><span className="font-semi text-sm font-semibold text-copy">{trailer.duration}</span>{trailer.update && <span className="rounded-md bg-[#fceced] px-2.5 py-1.5 font-semi text-[10px] font-semibold text-mova">Update</span>}</span>
+            </button>)}</div> : <button className={redButton} onClick={trailerAction}><Icon name="play" />Find a trailer</button>}
+        </div>
+      </div>
+    </div>
+  </article>
+}
+
+const tagSynonyms = [
+  ['Home', 'House', 'Ghar', 'घर', 'Homes', 'Houses'],
+  ['Comedy', 'Funny', 'Humor', 'Humour'],
+  ['Romance', 'Love', 'Romantic', 'Pyaar', 'Pyar', 'प्यार'],
+  ['Ghosts', 'Ghost', 'Bhoot', 'भूत'],
+  ['Science Fiction', 'Sci-fi', 'Scifi'],
+  ['Family', 'Parivaar', 'Parivar', 'परिवार'],
+  ['Mystery', 'Mysteries', 'Rahasya', 'रहस्य'],
+] as const
+const synonymLookup = new Map(tagSynonyms.flatMap(group => group.map(alias => [normalize(alias), group] as const)))
+const tagKey = (tag: string) => normalize(synonymLookup.get(normalize(tag))?.[0] ?? tag)
+
+function filterMovies(movies: Movie[], tags: string[]) {
+  const needles = tags.map(normalize).filter(Boolean).map(tag => (synonymLookup.get(tag) ?? [tag]).map(alias => ` ${normalize(alias)} `))
+  return uniqueMovies(movies.filter(movie => {
+    if (!needles.length) return true
+    const fields = [movie.overview, exploreCardSamples[movie.id]?.overview, movie.title, movie.genres, movie.year, ...((movie.cast ?? []).flatMap(person => [person.name, person.role]))]
+      .filter((value): value is string => !!value)
+      .map(value => ` ${normalize(value)} `)
+    return needles.every(aliases => aliases.some(needle => fields.some(field => field.includes(needle))))
+  }))
+}
+
+const tagGroups = [
+  ['Two couples', 'Love Triangle', 'Romance', 'Marriage'],
+  ['Ghosts', 'Ghost', 'Haunted', 'Supernatural', 'Paranormal'],
+  ['Science Fiction', 'Space', 'Time travel', 'Spaceship', 'Dystopian'],
+  ['Action', 'Assassin', 'Sniper', 'Martial arts'],
+  ['Thriller', 'Mystery', 'Serial killer', 'Conspiracy'],
+  ['Comedy', 'Family', 'Adventure', 'Animation'],
+  ['Home', 'Family', 'Neighborhood'],
+]
+const popularTags = ['Comedy', 'Action', 'Ghosts', 'Science Fiction', 'Romance']
+const normalizeDisplay = (tag: string) => tag.replace(/^./u, letter => letter.toUpperCase())
+
+function spellingDistance(from: string, to: string) {
+  const rows = [Array.from({ length: to.length + 1 }, (_, j) => j)]
+  for (let i = 1; i <= from.length; i++) {
+    const row = [i]
+    for (let j = 1; j <= to.length; j++) {
+      row[j] = Math.min(row[j - 1] + 1, rows[i - 1][j] + 1, rows[i - 1][j - 1] + Number(from[i - 1] !== to[j - 1]))
+      if (i > 1 && j > 1 && from[i - 1] === to[j - 2] && from[i - 2] === to[j - 1]) row[j] = Math.min(row[j], rows[i - 2][j - 2] + 1)
+    }
+    rows.push(row)
+  }
+  return rows[from.length][to.length]
+}
+
+function suggestTags(movies: Movie[], applied: string[], query: string) {
+  const input = normalize(query)
+  const excluded = new Set(applied.map(tagKey))
+  const tagCount = new Map<string, number>()
+  const count = (tag: string) => {
+    const key = tagKey(tag)
+    if (!tagCount.has(key)) tagCount.set(key, filterMovies(movies, [tag]).length)
+    return tagCount.get(key) ?? 0
+  }
+  const available = (tag: string) => !excluded.has(tagKey(tag)) && count(tag) > 0
+  const intent = /^two lovers (?:in|on) (?:one|a) movie$/.test(input)
+  if (intent) {
+    const tags = tagGroups[0].slice(0, 2).filter(available)
+    if (tags.length) return { correction: tags.includes('Two couples') ? 'Two couples' : undefined, rows: tags.map(tag => ({ tag, count: count(tag) })) }
+  }
+  const dictionary = new Map<string, string>()
+  function remember(value: string) {
+    const key = normalize(value)
+    if (key.length > 2 && !dictionary.has(key)) dictionary.set(key, value.trim())
+  }
+  tagGroups.flat().forEach(remember)
+  tagSynonyms.flat().forEach(remember)
+  const directMatches = input ? filterMovies(movies, [input]) : []
+  if (input) movies.forEach(movie => {
+    remember(movie.title)
+    movie.genres?.split(',').forEach(remember)
+    if (!input.includes(' ')) {
+      const words = normalize(`${movie.title} ${movie.overview || ''}`).split(' ')
+      words.filter(word => word.length >= 4 && word[0] === input[0] && Math.abs(word.length - input.length) <= 2).forEach(word => remember(normalizeDisplay(word)))
+    }
+  })
+  const nearby = input && input.length <= 45 ? [...dictionary].filter(([key, tag]) => key !== input && !excluded.has(tagKey(tag))).map(([key, tag]) => ({
+    tag, prefix: key.startsWith(input), distance: Math.abs(key.length - input.length) <= 2 ? spellingDistance(input, key) : Infinity,
+  })).filter(item => item.prefix || (input.length >= 3 && item.distance <= (input.length <= 5 ? 1 : 2)))
+    .sort((a, b) => Number(b.prefix) - Number(a.prefix) || a.distance - b.distance || a.tag.length - b.tag.length) : []
+  const nearbyCorrection = !directMatches.length ? nearby.find(item => !item.prefix && available(item.tag))?.tag : undefined
+  const correction = nearbyCorrection ? (synonymLookup.get(normalize(nearbyCorrection))?.[0] ?? nearbyCorrection) : undefined
+  const genres = directMatches.flatMap(movie => movie.genres?.split(',').map(tag => tag.trim()) ?? [])
+  const aliases = synonymLookup.get(input)
+  const anchors = [tagKey(input), tagKey(correction ?? ''), ...excluded]
+  const related = tagGroups.filter(group => group.some(tag => anchors.includes(tagKey(tag)))).flat()
+  const candidates = input ? [aliases?.[0] ?? '', correction ?? '', ...related, ...genres, ...nearby.map(item => item.tag)] : [...related, ...popularTags, ...tagGroups.flat()]
+  const rows: { tag: string; count: number }[] = []
+  const seen = new Set<string>()
+  for (const candidate of candidates) {
+    const tag = synonymLookup.get(normalize(candidate))?.[0] ?? candidate
+    const key = tagKey(tag)
+    if (!key || seen.has(key) || (key === input && !aliases) || !available(tag)) continue
+    seen.add(key)
+    rows.push({ tag, count: count(tag) })
+    if (rows.length === 12) break
+  }
+  return { correction, rows }
+}
+
+const quickStarts = [
+  { label: 'Top rated in India', icon: 'quickStar' },
+  { label: 'Trending now', icon: 'trend' },
+  { label: 'Under 2 hours', icon: 'clock' },
+] as const
+const exampleHistory = { label: 'A comedy with Govinda and Madhuri', prompt: exampleQuery }
+const knownRuntimes: Partial<Record<string, number>> = {
+  wick: 101, 'pick-groundhog': 101, 'pick-superbad': 113, 'pick-game-night': 100, 'pick-grand-budapest': 99,
+  'pick-others': 104, 'pick-sixth-sense': 107, 'pick-insidious': 103, 'pick-past-lives': 106, 'pick-arrival': 116,
+}
+type Recommendation = { movie: Movie; reason: string; percent?: number }
+type SearchHistory = { label: string; prompt: string }
+type AssistantAnswer = { title: string; note: string; closest: Recommendation[]; extras: { title: string; items: Recommendation[] }[] }
+const assistantStopWords = new Set('tell looking something movies movie films film want wnat what which have has had would like find about that this with from only there then make give show please now some must kind similar more ever'.split(' '))
+const promptAliases = { funny: 'comedy', scary: 'horror ghost haunted supernatural', spooky: 'ghost haunted supernatural', scifi: 'science fiction', romantic: 'romance love', futuristic: 'science fiction future' }
+function runtimeMinutes(movie: Movie) {
+  if (!movie.runtime) return knownRuntimes[movie.id]
+  const time = movie.runtime.match(/(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?/)
+  return time?.[0].trim() ? Number(time[1] || 0) * 60 + Number(time[2] || 0) : undefined
+}
+function assistantMatch(movies: Movie[], prompt: string, context = ''): AssistantAnswer {
+  const query = normalize(prompt).replace(/\bsci fi\b/g, 'scifi')
+  const source = uniqueMovies(movies)
+  if (query.includes('govinda') && query.includes('madhuri') && query.includes('comedy')) {
+    return {
+      title: 'A comedy with Govinda & Madhuri', note: 'An action-comedy with a Madhuri cameo, plus an action drama starring both.',
+      closest: exampleMatches.slice(0, 2),
+      extras: [{ title: 'Govinda only', items: exampleMatches.slice(2, 4) }, { title: 'Madhuri Dixit only', items: exampleMatches.slice(4) }],
+    }
+  }
+  const matchLimit = query.match(/\b(?:under|less than|max(?:imum)?) (\d+)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/)
+  const maxRuntime = matchLimit ? Number(matchLimit[1]) * (matchLimit[2].startsWith('h') ? 60 : 1) : null
+  const eligible = maxRuntime === null ? source : source.filter(movie => (runtimeMinutes(movie) ?? Infinity) < maxRuntime)
+  const rating = (movie: Movie) => Number(movie.score) || 0
+  if (query === 'top rated in india' || query === 'trending now' || query === 'under 2 hours') {
+    const trending = query === 'trending now'
+    const india = query === 'top rated in india'
+    const picks = india ? eligible.filter(movie => /^(?:hi|ta|te|ml|kn|bn|mr|gu|pa|as|or)$/.test(movie.language || '')) : eligible
+    const ranked = picks
+      .filter(movie => trending ? movie.popularity !== undefined : india ? !!movie.score : true)
+      .sort((a, b) => trending ? (b.popularity ?? 0) - (a.popularity ?? 0) : rating(b) - rating(a))
+    return { title: normalizeDisplay(prompt), note: trending ? 'Ranked by popularity in the loaded JSON Fakery catalog.' : india ? 'Highest-rated titles in Indian languages in this catalog.' : 'Only titles with a known runtime under two hours are included.', closest: ranked.slice(0, 7).map(movie => ({ movie, reason: trending ? 'Popular in the loaded catalog.' : india ? 'Ranked by catalog rating.' : `Known runtime: ${runtimeMinutes(movie)} minutes.` })), extras: [] }
+  }
+  const terms = [...new Set(query.replace(matchLimit?.[0] ?? /$^/, '').split(' ').filter(word => word.length >= 3 && !assistantStopWords.has(word)))].slice(0, 12)
+  const contextTerms = [...new Set(normalize(context).split(' ').filter(word => word.length >= 3 && !assistantStopWords.has(word)))].slice(0, 8)
+  const ranked = eligible.map(movie => {
+    const title = ` ${normalize(movie.title)} `
+    const metadata = ` ${normalize([movie.genres, ...((movie.cast ?? []).map(person => person.name))].join(' '))} `
+    const overview = ` ${normalize([movie.overview, exploreCardSamples[movie.id]?.overview].join(' '))} `
+    const relatedTerms = (word: string) => [word, ...(promptAliases[word as keyof typeof promptAliases] || '').split(' ').filter(Boolean)]
+    const has = (field: string, word: string) => relatedTerms(word).some(value => field.includes(` ${value} `) || field.includes(` ${value}s `))
+    const exactTitle = query === normalize(movie.title)
+    const found = terms.filter(word => has(title, word) || has(metadata, word) || has(overview, word))
+    const relevance = found.reduce((score, word) => score + (has(title, word) ? 4 : has(metadata, word) ? 3 : 1), 0)
+    const carry = contextTerms.filter(word => has(title, word) || has(metadata, word) || has(overview, word)).length
+    return { movie, found, weight: relevance + (exactTitle ? 20 : 0) + (relevance ? Math.min(3, carry) : 0) }
+  }).filter(item => item.weight > 0 || (maxRuntime !== null && terms.length === 0)).sort((a, b) => b.weight - a.weight || rating(b.movie) - rating(a.movie))
+  const picks = ranked.slice(0, 8).map(({ movie, found }) => ({
+    movie,
+    reason: found.length ? `Matches: ${found.join(', ')}.` : `Known runtime: ${runtimeMinutes(movie)} minutes.`,
+    percent: terms.length ? Math.round(found.length / terms.length * 100) : undefined,
+  }))
+  return {
+    title: 'Movies for your prompt', note: picks.length ? 'Ranked by the words in your prompt and the details available for each movie.' : 'No close matches in the loaded catalog. Try a title, actor, genre, or plot detail.',
+    closest: picks.slice(0, 4), extras: picks.length > 4 ? [{ title: 'Related picks', items: picks.slice(4) }] : [],
+  }
+}
+
+type VoiceResult = { results: ArrayLike<ArrayLike<{ transcript: string }>> }
+type VoiceRecognition = {
+  lang: string; interimResults: boolean
+  onresult: ((event: VoiceResult) => void) | null
+  onerror: ((event: { error: string }) => void) | null
+  onend: (() => void) | null
+  start: () => void; stop: () => void; abort: () => void
+}
+type VoiceWindow = Window & { SpeechRecognition?: new () => VoiceRecognition; webkitSpeechRecognition?: new () => VoiceRecognition }
+const waveform = [6, 12, 20, 12, 28, 40, 28, 18, 32, 18, 10, 6, 14]
+const assistantSquare = 'grid size-11 shrink-0 place-items-center rounded-xl bg-[#f5f5f5] hover:bg-neutral-200'
+const caption = 'text-xs leading-[18px] tracking-[.02em]'
+const itemTitle = 'font-title text-lg leading-[22px] font-bold'
+
+function AssistantMatches({ title, items, open, compact = false, smallHeading = false }: {
+  title: string; items: Recommendation[]; open: (movie: Movie) => void; compact?: boolean; smallHeading?: boolean
+}) {
+  const id = useId()
+  if (!items.length) return null
+  return <section aria-labelledby={id} className="min-w-0 space-y-3">
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <h3 id={id} className={smallHeading ? 'font-title text-sm leading-[19px] font-bold' : itemTitle}>{title}</h3>
+      {items.length > 1 && <p className={`${caption} text-copy`}>{items.length} films · Swipe →</p>}
+    </div>
+    <ul aria-labelledby={id} tabIndex={0} className="-mx-6 flex snap-x snap-proximity items-start gap-3 overflow-x-auto overscroll-x-contain px-6 pb-1 [scrollbar-width:none] sm:-mx-1 sm:px-1">
+      {items.map(({ movie, reason, percent }) => {
+        const minutes = runtimeMinutes(movie)
+        const time = movie.runtime || (minutes ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : '')
+        return <li key={movie.id} className={`min-w-0 shrink-0 snap-start ${items.length === 1 ? 'w-full' : 'w-[min(336px,calc(100%-24px))]'}`}>
+          <button onClick={() => open(movie)} className="group flex w-full items-start gap-2.5 rounded-2xl border border-[#eee] px-3 py-2.5 text-left hover:border-neutral-400">
+            <Artwork src={movie.poster || movie.backdrop} label={movie.title} lazy className={`shrink-0 rounded-lg object-cover ${compact ? 'h-[82px] w-[62px]' : 'h-[100px] w-[82px]'}`} />
+            <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
+              <span className="wrap-anywhere font-title text-sm leading-[19px] font-bold">{movie.title}</span>
+              <span className={`${caption} text-copy`}>{[movie.year, time].filter(Boolean).join(' · ')}{movie.score && <>{(movie.year || time) ? ' · ' : ''}<span className="font-rating-symbol">★</span> {movie.score}</>}{!movie.year && !time && !movie.score && 'Details not listed'}</span>
+              {movie.overview && <span className={`${caption} line-clamp-2 text-copy`}>{movie.overview}</span>}
+              <span className={caption}>{reason}</span>
+              {percent !== undefined && <span className={`${caption} rounded-full bg-mova px-2 py-0.5 text-white`}>{percent}% match</span>}
+            </span>
+          </button>
+        </li>
+      })}
+    </ul>
+  </section>
+}
+
+function MovieAssistant({ movies, historyItems, onSearch, close, open, initialDraft }: {
+  movies: Movie[]; historyItems: SearchHistory[]; onSearch: (prompt: string) => void
+  close: () => void; open: (movie: Movie) => void; initialDraft: string
+}) {
+  const [draft, setDraft] = useState(initialDraft)
+  const [stage, setStage] = useState<'welcome' | 'review' | 'voice' | 'results'>(initialDraft ? 'review' : 'welcome')
+  const [submitted, setSubmitted] = useState('')
+  const [context, setContext] = useState('')
+  const [voiceError, setVoiceError] = useState('')
+  const [spoken, setSpoken] = useState('')
+  const recognition = useRef<VoiceRecognition | null>(null)
+  const beforeVoice = useRef<'welcome' | 'review' | 'results'>('welcome')
+  const transcript = useRef('')
+  const composer = useRef<HTMLTextAreaElement>(null)
+  const stageHeading = useRef<HTMLHeadingElement>(null)
+  const answer = submitted ? assistantMatch(movies, submitted, context) : null
+  const terms = normalize(draft)
+  const historyRows = historyItems.some(item => normalize(item.prompt) === normalize(exampleQuery)) ? historyItems : [...historyItems, exampleHistory]
+  useEffect(() => () => {
+    const active = recognition.current
+    recognition.current = null
+    active?.abort()
+  }, [])
+  useEffect(() => {
+    if (stage === 'voice' || stage === 'results') stageHeading.current?.focus({ preventScroll: true })
+  }, [stage, submitted])
+  function review(prompt: string) {
+    setDraft(prompt)
+    setStage(submitted ? 'results' : 'review')
+    composer.current?.focus({ preventScroll: true })
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const prompt = draft.trim()
+    if (!terms) return
+    setContext(submitted)
+    setSubmitted(prompt)
+    onSearch(prompt)
+    setDraft('')
+    setStage('results')
+    window.scrollTo(0, 0)
+  }
+  function startVoice() {
+    if (stage === 'voice') return
+    beforeVoice.current = stage
+    setVoiceError('')
+    setSpoken('')
+    transcript.current = ''
+    setStage('voice')
+    const browser = window as VoiceWindow
+    const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition
+    if (!Recognition) { setVoiceError('Voice input isn’t available in this browser. You can type your prompt instead.'); return }
+    const active = new Recognition()
+    recognition.current = active
+    active.lang = navigator.language || 'en-US'
+    active.interimResults = true
+    active.onresult = event => {
+      if (recognition.current !== active) return
+      transcript.current = Array.from(event.results, result => result[0].transcript).join(' ').trim()
+      setSpoken(transcript.current)
+    }
+    active.onerror = event => {
+      if (recognition.current !== active) return
+      recognition.current = null
+      setVoiceError(event.error === 'not-allowed' ? 'Microphone access was not granted. You can type your prompt instead.' : 'No voice input was captured. You can type your prompt instead.')
+    }
+    active.onend = () => {
+      if (recognition.current !== active) return
+      recognition.current = null
+      if (transcript.current) review(transcript.current)
+      else setVoiceError('No voice input was captured. You can type your prompt instead.')
+    }
+    try { active.start() } catch { recognition.current = null; setVoiceError('Voice input could not start. You can type your prompt instead.') }
+  }
+  function endVoice(cancel: boolean) {
+    const active = recognition.current
+    if (cancel) {
+      recognition.current = null
+      active?.abort()
+      setStage(beforeVoice.current)
+      return
+    }
+    if (active) active.stop()
+    else review(transcript.current || draft)
+  }
+  return <article className="mx-auto flex min-h-dvh w-full max-w-[760px] animate-dissolve flex-col bg-white">
+    <header className="flex items-center gap-3 px-6 pt-[clamp(24px,10vw,60px)] pb-4 sm:pt-8">
+      <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-mova bg-[#fceced]"><Icon name="spark" /></span>
+      <div className="min-w-0 flex-1"><h1 className={itemTitle}>Movie assistant</h1><p className={`${caption} text-copy`}>MOVA AI</p></div>
+      <button type="button" aria-label="Close assistant" onClick={close} className={assistantSquare}><Icon name="searchClose" /></button>
+    </header>
+    <div key={stage} className="flex flex-1 animate-dissolve flex-col px-6 pt-6 pb-4">
+      {stage === 'voice' ? <div className="space-y-14 pt-8 sm:pt-12">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <span className="grid size-16 place-items-center rounded-full bg-mova"><Icon name="listeningMic" /></span>
+          <h2 ref={stageHeading} tabIndex={-1} className="font-title text-2xl leading-[29px] font-bold outline-none">{voiceError ? 'Voice input unavailable' : 'Listening…'}</h2>
+          <p className="font-semi text-base leading-[22px] font-semibold text-copy" role="status">{voiceError || spoken || 'Describe the kind of movie you want.'}</p>
+          {!voiceError && <div aria-hidden="true" className="flex h-10 items-center justify-center gap-1">
+            {waveform.map((height, index) => <span key={index} className="w-1 rounded bg-mova" style={{ height }} />)}
+          </div>}
+        </div>
+        <button type="button" onClick={() => endVoice(true)} className="min-h-11 w-full rounded-xl bg-[#f5f5f5] px-3 font-title text-sm font-bold hover:bg-neutral-200">Cancel voice input</button>
+      </div> : stage === 'results' && answer ? <div className="space-y-5">
+        <p className="ml-auto w-fit max-w-[84%] wrap-anywhere rounded-2xl bg-[#fceced] p-3 font-semi text-sm leading-5 font-semibold">{submitted}</p>
+        <div className="space-y-1">
+          <div className={`flex items-center gap-1.5 ${caption} text-copy`}><Icon name="responseSpark" /> MOVA AI</div>
+          <h2 ref={stageHeading} tabIndex={-1} className={`${heading} outline-none`}>{answer.title}</h2>
+          <p className="font-semi text-sm leading-5 font-semibold text-copy">{answer.note}</p>
+        </div>
+        <AssistantMatches title="Closest matches" items={answer.closest} open={open} />
+        {!!answer.extras.length && <div className="space-y-3 border-t border-[#eee] pt-3">
+          <div><h3 className={itemTitle}>More from your prompt</h3><p className={`${caption} mt-1 text-copy`}>{answer.title.includes('Govinda & Madhuri') ? 'Three picks that match one actor or part of the mood.' : 'More titles that match part of your prompt.'}</p></div>
+          {answer.extras.map(group => <AssistantMatches key={group.title} title={group.title} items={group.items} open={open} compact smallHeading />)}
+        </div>}
+      </div> : <>
+        <section className="flex items-start gap-3 rounded-3xl bg-[#f5f5f5] p-6">
+          <span className="relative h-[39px] w-[37px] shrink-0 overflow-hidden"><img alt="" src={asset('c62bee3d3fd7b1db.png')} className="absolute -top-[17.95%] -left-[18.92%] h-[130.77%] w-[137.84%] max-w-none" /></span>
+          <div className="min-w-0 space-y-2"><h2 className="font-title text-2xl leading-[29px] font-bold">Hello, Vivek!</h2>
+            <p className="font-[family-name:var(--font-assistant-body)] text-lg leading-[25px] font-normal text-copy">Tell me what you’re in the mood for. I’ll find a movie that fits.</p></div>
+        </section>
+        {stage === 'welcome' && <>
+          <section className="mt-8 space-y-4">
+            <div className="space-y-2"><h2 className={heading}>Quick starts</h2><p className="font-semi text-sm leading-5 font-semibold text-copy">Pick a shortcut to start exploring.</p></div>
+            <div className="grid grid-cols-3 gap-2.5">
+              {quickStarts.map(item => <button key={item.label} type="button" onClick={() => review(item.label)} className="flex min-h-[92px] min-w-0 flex-col items-start gap-2 rounded-2xl border border-[#eee] p-2.5 text-left font-semi text-sm leading-5 font-semibold hover:bg-[#f5f5f5] sm:p-3"><Icon name={item.icon} />{item.label}</button>)}
+            </div>
+          </section>
+          <section className="mt-8 space-y-4">
+            <h2 className={itemTitle}>Your Previous Searches</h2>
+            <ul className="space-y-2">{historyRows.slice(0, 5).map(item => <li key={item.prompt}>
+              <button type="button" onClick={() => review(item.prompt)} className="flex min-h-11 w-full items-center gap-3 rounded-2xl bg-[#f5f5f5] px-4 py-2 text-left font-semi text-sm leading-5 font-semibold hover:bg-neutral-200"><Icon name="historySpark" /><span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span><Icon name="historyArrow" /></button>
+            </li>)}</ul>
+          </section>
+        </>}
+      </>}
+    </div>
+    <footer className="sticky bottom-0 z-10 space-y-1.5 bg-white px-6 pt-2 pb-[max(20px,env(safe-area-inset-bottom))]">
+      {stage === 'voice' ? <div className="flex items-center gap-2 rounded-2xl border border-mova bg-[#fceced] p-3">
+        <p className="min-w-0 flex-1 font-semi text-sm leading-5 font-semibold text-mova">{voiceError ? 'Continue with text' : 'Listening…'}</p>
+        <button type="button" onClick={() => endVoice(false)} aria-label={voiceError ? 'Continue with text' : 'Stop listening and review prompt'} className="grid size-11 shrink-0 place-items-center rounded-xl hover:bg-white"><Icon name="assistantStop" /></button>
+      </div> : <form onSubmit={submit} className={`flex items-center gap-2 rounded-2xl border bg-white p-3 ${terms ? 'border-mova' : 'border-[#eee]'}`}>
+        <textarea ref={composer} value={draft} rows={2} maxLength={260} aria-label={stage === 'results' ? 'Ask a follow-up' : 'Describe a movie or a mood'}
+          placeholder={stage === 'results' ? 'Ask a follow-up…' : 'Describe a movie or a mood…'}
+          onChange={event => { setDraft(event.target.value); if (stage === 'welcome') setStage('review') }}
+          onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }}
+          className={`h-11 min-w-0 flex-1 resize-none rounded-md bg-transparent font-semi text-sm leading-5 font-semibold placeholder:text-copy ${terms ? 'py-0.5' : 'pt-3'}`} />
+        <button type="button" onClick={startVoice} aria-label="Start voice input" className={assistantSquare}><Icon name="assistantMic" /></button>
+        <button type="submit" disabled={!terms} aria-label="Find movie matches" className={`${assistantSquare} ${terms ? 'bg-mova hover:bg-[#bd0f1b]' : ''}`}><Icon name={terms ? 'sendActive' : 'sendIdle'} /></button>
+      </form>}
+      <p className={`${caption} text-center text-copy`}>AI can make mistakes. Verify its output.</p>
+    </footer>
+  </article>
+}
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>('home')
+  const [movie, setMovie] = useState<Movie | null>(null)
+  const [sheet, setSheet] = useState<Sheet | null>(null)
+  const [collection, setCollection] = useState<{ title: string; movies: Movie[]; catalog?: CatalogSection } | null>(null)
+  const [clues, setClues] = useState<string[]>([])
+  const [query, setQuery] = useState('')
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  const [assistantHistory, setAssistantHistory] = useState<SearchHistory[]>([])
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchPointerFocus, setSearchPointerFocus] = useState(false)
+  const [saved, setSaved] = useState<Movie[]>([])
+  const [downloads, setDownloads] = useState<Movie[]>([])
+  const [live, setLive] = useState<Movie[]>([])
+  const [nextPage, setNextPage] = useState<number | null>(1)
+  const [apiError, setApiError] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const pending = useRef(false)
+  const loadedPages = useRef(new Map<number, boolean>())
+  const main = useRef<HTMLElement>(null)
+  const tagInput = useRef<HTMLInputElement>(null)
+  const [notice, setNotice] = useState('')
+
+  async function loadPages(pages: number[], signal?: AbortSignal) {
+    if (pending.current) return
+    pending.current = true
+    setLoading(true)
+    setApiError(false)
+    try {
+      const settled = await Promise.allSettled([...new Set(pages)].filter(page => !loadedPages.current.has(page)).map(async page => {
+        const timeout = AbortSignal.timeout(12000)
+        const response = await fetch(`${API}?page=${page}`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
+        if (!response.ok) throw new Error('Catalog request failed')
+        const body: Page = await response.json()
+        if (!Array.isArray(body.data)) throw new Error('Invalid catalog response')
+        return { page, hasNext: !!body.next_page_url, movies: body.data.filter(item => item && typeof item.original_title === 'string' && item.original_title.trim()).map(item => parseMovie(item, page)) }
+      }))
+      if (signal?.aborted) return
+      const items = settled.flatMap(result => {
+        if (result.status !== 'fulfilled') return []
+        loadedPages.current.set(result.value.page, result.value.hasNext)
+        return result.value.movies
+      })
+      setLive(previous => [...new Map([...previous, ...items].map(item => [item.id, item])).values()])
+      let next = 1
+      while (loadedPages.current.get(next) === true) next++
+      setNextPage(loadedPages.current.get(next) === false ? null : next)
+      setApiError(settled.some(result => result.status === 'rejected'))
+    } catch {
+      if (!signal?.aborted) setApiError(true)
+    } finally {
+      if (!signal?.aborted) { pending.current = false; setLoading(false) }
+    }
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    const pageParam = Number(new URLSearchParams(window.location.hash.slice(1)).get('page'))
+    const pages = Number.isInteger(pageParam) && pageParam > 0 && pageParam <= 500 ? [pageParam, ...initialCatalogPages] : initialCatalogPages
+    void loadPages(pages, controller.signal)
+    return () => { controller.abort(); pending.current = false }
+  }, [])
+
+  useEffect(() => {
+    const readHash = () => {
+      const id = new URLSearchParams(window.location.hash.slice(1)).get('movie')
+      setMovie(id ? [...catalogMovies, ...live].find(item => item.id === id) ?? null : null)
+    }
+    readHash()
+    window.addEventListener('hashchange', readHash)
+    return () => window.removeEventListener('hashchange', readHash)
+  }, [live])
+
+  const focusPage = () => requestAnimationFrame(() => { window.scrollTo(0, 0); main.current?.focus({ preventScroll: true }) })
+  const clearHash = () => { if (window.location.hash.startsWith('#movie=')) history.replaceState(null, '', window.location.pathname + window.location.search) }
+  function open(item: Movie) {
+    const hash = movieHash(item)
+    if (window.location.hash !== hash) history.pushState({ movaDetail: true }, '', hash)
+    setMovie(item); setSheet(null); focusPage()
+  }
+  function backFromMovie() {
+    setSheet(null)
+    if (history.state?.movaDetail) history.back()
+    else { clearHash(); setMovie(null) }
+    focusPage()
+  }
+  function go(target: Tab) { clearHash(); setMovie(null); setCollection(null); setTab(target); setSearchOpen(false); setAssistantOpen(false); focusPage() }
+  function explore() {
+    setClues([])
+    setQuery('')
+    go('explore')
+  }
+  function addClue(raw: string) {
+    const value = raw.trim().replace(/\s+/g, ' ')
+    const key = tagKey(value)
+    if (!key) return
+    const label = synonymLookup.get(normalize(value))?.[0] ?? value
+    setClues(previous => previous.some(item => tagKey(item) === key) ? previous : [...previous, label])
+    setQuery('')
+    tagInput.current?.focus({ preventScroll: true })
+    setSearchOpen(false)
+  }
+  function removeClue(clue: string) {
+    setClues(previous => previous.filter(item => item !== clue))
+    tagInput.current?.focus({ preventScroll: true })
+  }
+  const exploreMovies = [continuing[0], ...live, ...catalogMovies.filter(item => !item.id.startsWith('series-') && item.id !== 'wick')]
+  const appliedResults = tab === 'explore' ? filterMovies(exploreMovies, clues) : []
+  const previewTag = tab === 'explore' ? synonymLookup.get(normalize(query))?.[0] : undefined
+  const results = previewTag ? filterMovies(appliedResults, [previewTag]) : appliedResults
+  const hasFilter = clues.length > 0 || !!previewTag
+  const suggestions = searchOpen && tab === 'explore' && !movie ? suggestTags(appliedResults, clues, query) : null
+  function dismissSearch() {
+    tagInput.current?.focus({ preventScroll: true })
+    setSearchOpen(false)
+  }
+  function launchAssistant() { setSearchOpen(false); setAssistantOpen(true); focusPage() }
+  function closeAssistant() { setAssistantOpen(false); focusPage() }
+  function rememberAssistantSearch(prompt: string) {
+    setAssistantHistory(previous => [{ label: normalize(prompt) === normalize(exampleQuery) ? exampleHistory.label : prompt, prompt }, ...previous.filter(item => normalize(item.prompt) !== normalize(prompt))].slice(0, 5))
+  }
+  const see = (title: string, movies: Movie[]) => { setCollection({ title, movies }); focusPage() }
+  const save = (item: Movie) => setSaved(previous => previous.some(entry => entry.id === item.id) ? previous.filter(entry => entry.id !== item.id) : [...previous, item])
+  const download = (item: Movie) => {
+    const link = document.createElement('a')
+    const url = URL.createObjectURL(new Blob([JSON.stringify(item, null, 2)], { type: 'application/json' }))
+    link.href = url; link.download = `${normalize(item.title).replaceAll(' ', '-')}.json`; link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setDownloads(previous => previous.some(entry => entry.id === item.id) ? previous : [...previous, item])
+    setNotice(`Movie details downloaded for ${item.title}.`)
+    setSheet({ title: 'Movie details downloaded', text: 'The JSON file contains the movie details only. This prototype does not download video.' })
+  }
+  const liveControls = <div className="space-y-2">
+    {apiError && <p role="status" className="text-sm text-copy">Some movies couldn’t load from JSON Fakery. You can retry or browse the titles already available.</p>}
+    {nextPage !== null && <button disabled={loading} onClick={() => void loadPages([nextPage])} className={`${redButton} disabled:opacity-75`}>{loading ? 'Loading movies…' : apiError ? 'Retry catalog' : 'Load more movies'}</button>}
+  </div>
+  const movieSections = movie ? catalogSections.filter(section => sectionMovies(section, [movie]).some(item => item.id === movie.id)) : []
+  const matching = movie?.id === 'avatar' ? related : uniqueMovies([
+    ...movieSections.flatMap(section => sectionMovies(section, live)),
+    ...catalogMovies.filter(item => item.genres?.split(', ').some(genre => movie?.genres?.includes(genre))),
+    ...related,
+  ].filter(item => normalize(item.title) !== normalize(movie?.title || ''))).slice(0, 8)
+
+  return <div className={`min-h-dvh ${movie || assistantOpen ? '' : 'pb-[calc(90px+env(safe-area-inset-bottom))]'}`}>
+    <main ref={main} tabIndex={-1} className="outline-none">
+      {assistantOpen && <div hidden={!!movie}><MovieAssistant movies={exploreMovies} historyItems={assistantHistory} onSearch={rememberAssistantSearch} close={closeAssistant} open={open} initialDraft={query} /></div>}
+      {movie ? <Detail key={movie.id} movie={movie} back={backFromMovie} open={open} saved={saved.some(item => item.id === movie.id)} toggleSave={() => save(movie)} download={() => download(movie)} show={setSheet} suggestions={matching} /> :
+        assistantOpen ? null :
+        collection ? <div className={`${pageWidth} animate-dissolve space-y-5 pt-8`}>
+          <button onClick={() => { setCollection(null); focusPage() }} className="min-h-11 rounded font-semi font-semibold text-mova">← Back</button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className={heading}>{collection.title}</h1>
+            {collection.catalog?.id === 'series' && <a className="py-3 font-semi text-sm font-semibold text-mova hover:underline" href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">Posters from TVmaze</a>}
+          </div>
+          <MovieGrid movies={collection.catalog ? sectionMovies(collection.catalog, live) : collection.movies} open={open} />
+          {collection.catalog?.clues && liveControls}
+        </div> :
+        tab === 'home' ? <div className="@container animate-dissolve">
+          <HomeHero open={open} explore={explore} notify={() => setSheet({ title: 'Notifications', text: 'You’re all caught up. There are no new notifications.' })} />
+          <div className={`${pageWidth} space-y-4 pt-4 sm:space-y-7 sm:pt-6`}>
+            {homeShelves.map(({ title, movies }, index) => <div key={title} className="space-y-4 sm:space-y-7">
+              <Shelf title={title} movies={movies} open={open} seeAll={() => see(title, movies)} />
+              {index === 0 && <aside className="rounded-xl bg-mova p-4 text-white lg:p-7">
+                <h2 className="font-semi text-base leading-[22px] font-semibold lg:text-xl">Don’t know the movie name ?</h2>
+                <p className="mt-1 text-xs leading-[18px] lg:text-sm lg:leading-5">What movie are you thinking of? Share what you remember, and we’ll help you find it.</p>
+                <button onClick={explore} className="mt-4 min-h-11 rounded-full bg-white px-4 font-title text-sm font-bold text-mova hover:bg-[#fceced]">Let’s Find out</button>
+              </aside>}
+            </div>)}
+            {catalogSections.map(section => <Shelf key={section.id} title={section.title} movies={sectionMovies(section, live).slice(0, shelfSize)} open={open} seeAll={() => { setCollection({ title: section.title, movies: [], catalog: section }); focusPage() }} />)}
+          </div>
+        </div> : tab === 'explore' ? <section className={`${pageWidth} animate-dissolve pt-[clamp(42px,16vw,68px)] sm:pt-12`}>
+          <header className="mb-6 space-y-1.5 text-center">
+            <h1 className={`${heading} text-mova sm:text-2xl`}>What You’ve Remembered</h1>
+            <p className="text-sm text-copy">Add a word or phrase you remember to narrow the movies.</p>
+          </header>
+          <form role="search" onSubmit={(event: FormEvent) => { event.preventDefault(); addClue(query) }}
+            onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false) }}
+            onKeyDown={event => { if (event.key === 'Escape' && searchOpen) { event.preventDefault(); dismissSearch() } }}
+            className="mx-auto flex max-w-xl items-start gap-3">
+            <div className="relative z-10 min-w-0 flex-1">
+              <div className={`flex h-14 items-center gap-3 border border-[#eee] bg-[#f5f5f5] pl-3 pr-1.5 sm:pl-5 sm:pr-3 ${searchOpen ? 'rounded-t-xl border-b-transparent' : 'rounded-xl pr-3 sm:pr-5'}`}>
+                <label htmlFor="movie-tag" onPointerDown={() => setSearchPointerFocus(true)} className="grid shrink-0 place-items-center"><Icon name="field" /><span className="sr-only">Movie tag</span></label>
+                <input id="movie-tag" ref={tagInput} value={query} onFocus={() => setSearchOpen(true)} onClick={() => setSearchOpen(true)} onChange={event => { setQuery(event.target.value); setSearchOpen(true) }}
+                  onPointerDown={() => setSearchPointerFocus(true)} onBlur={() => setSearchPointerFocus(false)}
+                  aria-controls={searchOpen ? 'movie-tag-suggestions' : undefined} maxLength={100} enterKeyHint="search" placeholder="e.g. ghost, space, or ghar"
+                  className={`min-h-11 min-w-0 flex-1 rounded-md bg-transparent font-semi text-sm leading-5 font-semibold text-[#101114] placeholder:text-[#646464] ${searchPointerFocus ? 'focus-visible:outline-hidden' : 'focus-visible:outline-neutral-600'}`} />
+                {searchOpen && <button type="button" aria-label="Close search suggestions" onPointerDown={event => event.preventDefault()} onClick={dismissSearch} className="grid size-11 shrink-0 place-items-center rounded-xl hover:bg-neutral-200"><Icon name="searchClose" /></button>}
+              </div>
+              {suggestions && <div id="movie-tag-suggestions" role="region" aria-label="Tag suggestions" tabIndex={0}
+                className="absolute inset-x-0 top-full -mt-px max-h-[min(40dvh,14rem)] animate-dissolve overflow-y-auto overscroll-y-contain rounded-b-xl border border-t-0 border-[#eee] bg-[#f5f5f5] px-3 pt-1 pb-3 shadow-sm [scrollbar-width:none] focus-visible:outline-offset-[-2px] sm:px-5 [&::-webkit-scrollbar]:hidden">
+                {suggestions.correction && <p className="mb-2 flex items-center gap-3 text-xs leading-[18px] tracking-[.02em] text-black">
+                  <span className="grid size-5 shrink-0 place-items-center"><Icon name="thinking" /></span>
+                  <span>Did you mean <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => addClue(suggestions.correction!)} className="inline-flex min-h-11 items-center rounded-md text-mova hover:underline">“{suggestions.correction}”</button> by this?</span>
+                </p>}
+                <p className="font-semi text-sm leading-5 font-semibold text-neutral-600">Select a tag</p>
+                <p role="status" className="sr-only">{suggestions.rows.length} related tags{suggestions.correction ? `; did you mean ${suggestions.correction}?` : ''}</p>
+                {suggestions.rows.length ? <ul aria-label="Related movie tags">
+                  {suggestions.rows.map(({ tag, count }) => <li key={tag}>
+                    <button type="button" aria-label={`${tag}, ${count} ${count === 1 ? 'movie' : 'movies'}`} onPointerDown={event => event.preventDefault()} onClick={() => addClue(tag)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 text-left transition-colors duration-300 ease-in hover:bg-neutral-200 active:bg-neutral-200">
+                      <span className="min-w-0 wrap-anywhere py-1 font-semi text-sm leading-5 font-semibold text-[#101114]">{tag}</span>
+                      <span className="shrink-0 text-xs leading-[18px] tracking-[.02em] text-mova">{count}</span>
+                    </button>
+                  </li>)}
+                </ul> : <p className="py-2 text-sm text-copy">No related tags in the loaded movies.</p>}
+              </div>}
+            </div>
+            <button type="button" onClick={launchAssistant} aria-label="Open movie assistant" className="grid size-14 shrink-0 place-items-center rounded-2xl border border-mova bg-[#fceced] focus-visible:outline-neutral-600"><Icon name="spark" /></button>
+          </form>
+          {!!clues.length && <div role="group" aria-label="Applied tags" className="mt-5 flex flex-wrap items-center gap-3 sm:justify-center">
+            {clues.map(clue => <button key={clue} onClick={() => removeClue(clue)} aria-label={`Remove ${clue} tag`} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full bg-mova px-[22px] font-semi text-base leading-[22px] font-semibold text-white hover:bg-[#bd0f1b]"><span className="wrap-anywhere text-left">{clue}</span><Icon name="close" /></button>)}
+            {clues.length > 1 && <button onClick={() => { setClues([]); tagInput.current?.focus() }} className="min-h-11 rounded-full px-3 font-semi text-sm font-semibold text-mova hover:underline">Clear tags</button>}
+          </div>}
+          <div className="mt-6 mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
+            <h2 className={heading}>{hasFilter ? 'Matching movies' : 'All movies'}</h2>
+            <p className="text-sm text-copy" role="status">{results.length} {hasFilter ? (results.length === 1 ? 'match' : 'matches') : (results.length === 1 ? 'movie' : 'movies')}</p>
+          </div>
+          <div key={clues.join('|')} className="animate-dissolve">
+            {results.length ? <MovieGrid movies={results} open={open} explore /> : <div className="rounded-xl bg-[#f5f5f5] p-6 text-center"><h3 className={heading}>No matches in the movies loaded so far</h3><p className="mt-2 text-sm text-copy">Try a different word, remove a tag, or load more movies below.</p></div>}
+          </div>
+          <div className="mt-6">{liveControls}</div>
+        </section> : <section className={`${pageWidth} animate-dissolve space-y-5 pt-10`}>
+          <h1 className={heading}>{tabs.find(item => item.id === tab)?.text}</h1>
+          {tab === 'list' && (saved.length ? <MovieGrid movies={saved} open={open} /> : <p className="text-sm text-copy">No saved movies yet. Open a movie and tap the bookmark to add it here.</p>)}
+          {tab === 'downloads' && <><p className="text-sm text-copy">Movie-detail files downloaded in this session appear here. Videos are not available offline.</p>{downloads.length > 0 && <MovieGrid movies={downloads} open={open} />}</>}
+          {tab === 'profile' && <div className="space-y-3 rounded-xl bg-[#f5f5f5] p-6"><h2 className={heading}>Guest profile</h2><p className="text-sm text-copy">Your list and download history are kept for this session only. No account is needed.</p><div className="flex flex-wrap gap-4"><button onClick={() => go('list')} className={redButton}>My List ({saved.length})</button><button onClick={() => go('downloads')} className={redButton}>Downloads ({downloads.length})</button></div></div>}
+        </section>}
+    </main>
+    {!movie && !assistantOpen && <Navigation tab={tab} navigate={target => { if (target === 'explore' && tab !== 'explore') explore(); else go(target) }} />}
+    <p className="sr-only" role="status">{notice}</p>
+    <Dialog sheet={sheet} close={() => setSheet(null)} />
+  </div>
+}
