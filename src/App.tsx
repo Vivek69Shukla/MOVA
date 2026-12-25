@@ -87,6 +87,18 @@ const homeShelves = [
 ]
 const heroMovies = [featured, avatar, weekly[0], mood[1], mood[2]]
 const heroInterval = 30 * 60 * 1000
+function nextHeroLineup(current: Movie[], catalog: Movie[], random = Math.random) {
+  const titles = new Set(current.map(movie => normalize(movie.title)))
+  const ids = new Set(current.map(movie => movie.id))
+  const artwork = new Set(current.flatMap(movie => [movie.poster, movie.backdrop].filter(Boolean)))
+  const candidates = uniqueMovies([...catalog, ...localMovies].filter(movie =>
+    (movie.poster || movie.backdrop) && !ids.has(movie.id) && !titles.has(normalize(movie.title)) &&
+    ![movie.poster, movie.backdrop].some(url => url && artwork.has(url)),
+  ))
+  return Array.from({ length: Math.min(heroMovies.length, candidates.length) }, () =>
+    candidates.splice(Math.floor(random() * candidates.length), 1)[0],
+  )
+}
 type Pick = [id: string, title: string, year: string, image: string, overview: string]
 const filmPicks = (genres: string, picks: Pick[]): Movie[] => picks.map(([id, title, year, image, overview]) => ({
   id: `pick-${id}`, title, year, overview, genres, poster: `https://image.tmdb.org/t/p/w500/${image}.jpg`,
@@ -326,7 +338,8 @@ function CatalogGrid({ movies, open, onMissing }: { movies: Movie[]; open: (movi
     </button>}
   </>
 }
-function HomeHero({ open, explore, notify }: { open: (movie: Movie) => void; explore: () => void; notify: () => void }) {
+function HomeHero({ catalog, open, explore, notify }: { catalog: Movie[]; open: (movie: Movie) => void; explore: () => void; notify: () => void }) {
+  const [lineup, setLineup] = useState(heroMovies)
   const [index, setIndex] = useState(0)
   const [autoplay, setAutoplay] = useState<boolean | null>(null)
   const [reducedMotion, setReducedMotion] = useState(true)
@@ -334,7 +347,7 @@ function HomeHero({ open, explore, notify }: { open: (movie: Movie) => void; exp
   const [focused, setFocused] = useState(false)
   const [dragging, setDragging] = useState(false)
   const gesture = useRef<{ pointer: number; x: number; y: number } | null>(null)
-  const active = heroMovies[index]
+  const active = lineup[index]
   const rotates = autoplay ?? !reducedMotion
 
   useEffect(() => {
@@ -348,13 +361,19 @@ function HomeHero({ open, explore, notify }: { open: (movie: Movie) => void; exp
   useEffect(() => {
     if (!rotates || hovered || focused || dragging) return
     const timer = window.setInterval(() => {
-      if (!document.hidden) setIndex(current => (current + 1) % heroMovies.length)
+      if (!document.hidden) setIndex(current => (current + 1) % lineup.length)
     }, heroInterval)
     return () => window.clearInterval(timer)
-  }, [index, rotates, hovered, focused, dragging])
+  }, [index, lineup, rotates, hovered, focused, dragging])
 
   function step(direction: number) {
-    setIndex(current => (current + direction + heroMovies.length) % heroMovies.length)
+    setIndex(current => (current + direction + lineup.length) % lineup.length)
+  }
+  function refreshHero() {
+    const next = nextHeroLineup(lineup, catalog)
+    if (next.length !== heroMovies.length) return
+    setLineup(next)
+    setIndex(0)
   }
   function startDrag(event: PointerEvent<HTMLElement>) {
     if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('button')) return
@@ -388,12 +407,14 @@ function HomeHero({ open, explore, notify }: { open: (movie: Movie) => void; exp
     className={`relative isolate mx-auto flex min-h-[360px] max-w-[1200px] touch-pan-y select-none flex-col justify-between overflow-hidden bg-[#201d18] text-white sm:min-h-[400px] sm:rounded-b-2xl lg:min-h-[455px] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}>
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
       <div key={active.id} className="absolute inset-0 motion-safe:animate-dissolve">
-        <Artwork src={active.backdrop || active.poster} label={active.title} className="absolute inset-0 h-full w-full object-cover object-[center_28%] sm:left-auto sm:w-[79%] lg:w-[72%]" />
+        <Artwork src={active.backdrop || active.poster} alternate={active.poster} label={active.title} className="absolute inset-0 h-full w-full object-cover object-[center_28%] sm:left-auto sm:w-[79%] lg:w-[72%]" />
       </div>
       <div className="absolute inset-0 bg-[linear-gradient(0deg,#15120f_0%,#15120fee_22%,#15120f16_68%,#15120fb8_100%)] sm:bg-[linear-gradient(90deg,#201d18_8%,#201d18ef_27%,#201d1826_76%),linear-gradient(0deg,#15120fcf,transparent_58%,#15120f5e)]" />
     </div>
     <header className="flex items-center justify-between px-5 pt-[clamp(24px,10vw,56px)] sm:px-10 sm:pt-6">
-      <span aria-label="Mova" role="img"><Icon name="mark" /></span>
+      <button type="button" aria-label="MOVA: Refresh featured movies" title="Refresh featured movies" onClick={refreshHero} className={`${iconButton} -ml-1.5 hover:bg-white/20`}>
+        <Icon name="mark" />
+      </button>
       <div className="flex gap-1">
         <button aria-label="Search movies" onClick={explore} className={`${iconButton} hover:bg-white/20`}><Icon name="search" /></button>
         <button aria-label="Notifications" onClick={notify} className={`${iconButton} hover:bg-white/20`}><Icon name="bell" /></button>
@@ -403,7 +424,7 @@ function HomeHero({ open, explore, notify }: { open: (movie: Movie) => void; exp
       <div className="min-w-0 space-y-2.5">
         <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
           <span className="rounded-full bg-black/70 px-2.5 py-1">Featured</span>
-          <span className="tabular-nums">{String(index + 1).padStart(2, '0')} / {String(heroMovies.length).padStart(2, '0')}</span>
+          <span className="tabular-nums">{String(index + 1).padStart(2, '0')} / {String(lineup.length).padStart(2, '0')}</span>
         </div>
         <div aria-live={!rotates || hovered || focused || dragging ? 'polite' : 'off'} aria-atomic="true" className="space-y-1">
           <h1 className="wrap-anywhere font-title text-2xl leading-tight font-bold sm:text-4xl lg:text-5xl">{active.title}</h1>
@@ -418,10 +439,10 @@ function HomeHero({ open, explore, notify }: { open: (movie: Movie) => void; exp
         </div>
       </div>
       <ul aria-label="Choose a featured movie" className="grid gap-1 rounded-xl bg-black/65 p-1.5">
-        {heroMovies.map((movie, position) => <li key={movie.id}>
+        {lineup.map((movie, position) => <li key={movie.id}>
           <button type="button" onClick={() => setIndex(position)} aria-label={`Show ${movie.title}`} aria-current={position === index ? 'true' : undefined}
             className={`relative block h-11 w-12 rounded-md border-2 bg-[#26221e] hover:border-white sm:h-[50px] sm:w-[68px] ${position === index ? 'border-white ring-1 ring-white' : 'border-transparent'}`}>
-            <Artwork src={movie.poster || movie.backdrop} label={movie.title} className="size-full rounded-sm object-cover object-[center_25%]" />
+            <Artwork src={movie.poster || movie.backdrop} alternate={movie.backdrop} label={movie.title} className="size-full rounded-sm object-cover object-[center_25%]" />
           </button>
         </li>)}
       </ul>
@@ -1263,7 +1284,7 @@ export default function App() {
           <CatalogGrid movies={collection.catalog ? sectionMovies(collection.catalog, exploreMovies) : collection.movies} open={open} onMissing={removeMissingArtwork} />
         </div> :
         tab === 'home' ? <div className="@container animate-dissolve">
-          <HomeHero open={open} explore={explore} notify={() => setSheet({ title: 'Notifications', text: 'You’re all caught up. There are no new notifications.' })} />
+          <HomeHero catalog={exploreMovies} open={open} explore={explore} notify={() => setSheet({ title: 'Notifications', text: 'You’re all caught up. There are no new notifications.' })} />
           <div className={`${pageWidth} space-y-4 pt-4 sm:space-y-7 sm:pt-6`}>
             {homeShelves.map(({ title, movies }, index) => <div key={title} className="space-y-4 sm:space-y-7">
               <Shelf title={title} movies={movies} open={open} seeAll={() => see(title, movies)} />
