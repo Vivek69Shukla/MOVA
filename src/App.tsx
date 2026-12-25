@@ -29,8 +29,8 @@ const makeMovie = (id: string, title: string, poster: string, score?: string, ex
   ({ id, title, poster: asset(poster), score, ...extras })
 const demoClues = ['Comedy', 'Love', 'Two lovers in one movie']
 const [comedy, love, lovers] = demoClues
-const featured = makeMovie('thugs', 'Thugs of Hindustan', '1005704b3630fdec.png', '9.6', { year: '2018', genres: 'Action, Thriller, Romance', overview: 'A band of rebels takes on the British East India Company in this high-seas adventure.' })
-const avatar = makeMovie('avatar', 'Avatar: The Way of Water', 'c407e9686a7ea0ab.png', '9.8', {
+const featured = makeMovie('thugs', 'Thugs of Hindustan', '1005704b3630fdec.webp', '9.6', { year: '2018', genres: 'Action, Thriller, Romance', overview: 'A band of rebels takes on the British East India Company in this high-seas adventure.' })
+const avatar = makeMovie('avatar', 'Avatar: The Way of Water', 'c407e9686a7ea0ab.webp', '9.8', {
   year: '2022', genres: 'Action, Superhero, Science Fiction, Romance, Thriller',
   overview: 'Jake Sully and Neytiri have formed a family and are doing everything to stay together. When a familiar threat returns, they flee into the regions of Pandora and seek refuge with the ocean-dwelling Metkayina clan.',
   cast: [
@@ -41,32 +41,32 @@ const avatar = makeMovie('avatar', 'Avatar: The Way of Water', 'c407e9686a7ea0ab
   ],
 })
 const continuing = [
-  makeMovie('wick', 'John Wick', 'e299ebe14ae96002.png', '9.3', { year: '2014', genres: 'Action, Thriller', overview: 'A retired hitman returns to the criminal underworld to avenge the loss of his dog.' }),
-  makeMovie('avengers', 'The Avengers', '5066a4d9c6d14481.png', '9.8', { year: '2012', genres: 'Action, Science Fiction', overview: 'Nick Fury assembles an unlikely team of heroes to stop Loki and an invading army.' }),
-  makeMovie('panther', 'Black Panther', '654a8913ed9e1362.png', '8.2', { year: '2018', genres: 'Action, Science Fiction', overview: 'T’Challa returns to Wakanda to take the throne, only to face a challenger who would change the country’s future.' }),
+  makeMovie('wick', 'John Wick', 'e299ebe14ae96002.webp', '9.3', { year: '2014', genres: 'Action, Thriller', overview: 'A retired hitman returns to the criminal underworld to avenge the loss of his dog.' }),
+  makeMovie('avengers', 'The Avengers', '5066a4d9c6d14481.webp', '9.8', { year: '2012', genres: 'Action, Science Fiction', overview: 'Nick Fury assembles an unlikely team of heroes to stop Loki and an invading army.' }),
+  makeMovie('panther', 'Black Panther', '654a8913ed9e1362.webp', '8.2', { year: '2018', genres: 'Action, Science Fiction', overview: 'T’Challa returns to Wakanda to take the throne, only to face a challenger who would change the country’s future.' }),
 ]
 const exploreCardSamples: Partial<Record<string, { score: string; runtime: string; overview: string }>> = {
   wick: { score: '9.6', runtime: '2h 30min', overview: 'Best Sniper in the world' },
 }
 const mood = [
-  makeMovie('cloned', 'They Cloned Tyrone', 'e6f2fbb22b645106.png', '9.3', { year: '2023', genres: 'Comedy, Science Fiction', clues: [comedy], overview: 'Three unlikely allies uncover a cloning conspiracy hidden beneath their neighborhood.' }),
-  makeMovie('kalki', 'Kalki 2898 AD', '7c0ba9482a569cd4.png', '9.7', { year: '2024', genres: 'Action, Science Fiction', overview: 'In a dystopian future, a bounty hunter pursues a woman whose child could change the world.' }),
-  makeMovie('jurassic', 'Jurassic Park', 'e22e3e8947773bbc.png', '9.6', { year: '1993', genres: 'Adventure, Science Fiction', overview: 'A preview tour of an island theme park becomes a fight for survival when its cloned dinosaurs break loose.' }),
+  makeMovie('cloned', 'They Cloned Tyrone', 'e6f2fbb22b645106.webp', '9.3', { year: '2023', genres: 'Comedy, Science Fiction', clues: [comedy], overview: 'Three unlikely allies uncover a cloning conspiracy hidden beneath their neighborhood.' }),
+  makeMovie('kalki', 'Kalki 2898 AD', '7c0ba9482a569cd4.webp', '9.7', { year: '2024', genres: 'Action, Science Fiction', overview: 'In a dystopian future, a bounty hunter pursues a woman whose child could change the world.' }),
+  makeMovie('jurassic', 'Jurassic Park', 'e22e3e8947773bbc.webp', '9.6', { year: '1993', genres: 'Adventure, Science Fiction', overview: 'A preview tour of an island theme park becomes a fight for survival when its cloned dinosaurs break loose.' }),
 ]
 const weekly = [
-  makeMovie('batman', 'The Batman', '280d2b1c4980eff7.png', '9.8', { year: '2022', genres: 'Action, Thriller', overview: 'Batman follows cryptic clues from the Riddler into the heart of Gotham’s corruption.' }),
-  makeMovie('kahaani', 'Kahaani', '8e7471d25bd02952.png', '9.7', { year: '2012', genres: 'Mystery, Thriller', overview: 'A pregnant woman arrives in Kolkata looking for her missing husband, but no one admits to knowing him.' }),
+  makeMovie('batman', 'The Batman', '280d2b1c4980eff7.webp', '9.8', { year: '2022', genres: 'Action, Thriller', overview: 'Batman follows cryptic clues from the Riddler into the heart of Gotham’s corruption.' }),
+  makeMovie('kahaani', 'Kahaani', '8e7471d25bd02952.webp', '9.7', { year: '2012', genres: 'Mystery, Thriller', overview: 'A pregnant woman arrives in Kolkata looking for her missing husband, but no one admits to knowing him.' }),
   featured,
 ]
 const matches = [
-  makeMovie('bawaal', 'Bawaal', '6146c0f17fa7190e.png', '6.6', { year: '2023', runtime: '2h 17min', overview: 'A trip to Europe tests a troubled marriage.', clues: [comedy, love] }),
-  makeMovie('golmaal', 'Golmaal 5', 'b7628f394700c5c0.png', undefined, { runtime: '2h 32min', overview: 'Gopal and his gang return for more chaos.', clues: [comedy] }),
-  makeMovie('jersey', 'Jersey', '995f1ece17380c33.png', '7.3', { year: '2022', runtime: '2h 50min', overview: 'A former cricketer makes a comeback for his son.', clues: [comedy, love] }),
-  makeMovie('good-newwz', 'Good Newwz', '9b23637662a8b7f4.png', '6.8', { year: '2019', runtime: '2h 14min', overview: 'An IVF mix-up brings two couples together.', clues: [comedy, love, lovers] }),
+  makeMovie('bawaal', 'Bawaal', '6146c0f17fa7190e.webp', '6.6', { year: '2023', runtime: '2h 17min', overview: 'A trip to Europe tests a troubled marriage.', clues: [comedy, love] }),
+  makeMovie('golmaal', 'Golmaal 5', 'b7628f394700c5c0.webp', undefined, { runtime: '2h 32min', overview: 'Gopal and his gang return for more chaos.', clues: [comedy] }),
+  makeMovie('jersey', 'Jersey', '995f1ece17380c33.webp', '7.3', { year: '2022', runtime: '2h 50min', overview: 'A former cricketer makes a comeback for his son.', clues: [comedy, love] }),
+  makeMovie('good-newwz', 'Good Newwz', '9b23637662a8b7f4.webp', '6.8', { year: '2019', runtime: '2h 14min', overview: 'An IVF mix-up brings two couples together.', clues: [comedy, love, lovers] }),
 ]
 const related = [
-  makeMovie('lightyear', 'Lightyear', '19067ced818c22f8.png', '9.7', { year: '2022', genres: 'Adventure, Animation, Science Fiction', overview: 'Stranded on a hostile planet, a space ranger’s attempts to get his crew home send him years into the future.' }),
-  makeMovie('strange', 'Doctor Strange in the Multiverse of Madness', 'ff2e2515d9d21d85.png', '9.8', { year: '2022', genres: 'Action, Fantasy', overview: 'Doctor Strange protects a teenager who can travel between universes from a threat that follows them across realities.' }),
+  makeMovie('lightyear', 'Lightyear', '19067ced818c22f8.webp', '9.7', { year: '2022', genres: 'Adventure, Animation, Science Fiction', overview: 'Stranded on a hostile planet, a space ranger’s attempts to get his crew home send him years into the future.' }),
+  makeMovie('strange', 'Doctor Strange in the Multiverse of Madness', 'ff2e2515d9d21d85.webp', '9.8', { year: '2022', genres: 'Action, Fantasy', overview: 'Doctor Strange protects a teenager who can travel between universes from a threat that follows them across realities.' }),
 ]
 const localMovies = [...matches, featured, ...continuing, ...mood, ...weekly.slice(0, 2), avatar, ...related]
 const shelfSize = 7
