@@ -42,12 +42,21 @@ jobs:
           pnpm exec cap add android
           pnpm exec cap sync android
 
+      - name: Set MOVA app icon
+        run: |
+          test -f mova-icon.png || { echo "Add mova-icon.png to the top folder of the repo"; exit 1; }
+          mkdir -p assets
+          cp mova-icon.png assets/logo.png
+          npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#000000' --splashBackgroundColor '#000000'
+
       - name: Build APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: |
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk MOVA.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: MOVA-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/MOVA.apk
           if-no-files-found: error
