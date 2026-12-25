@@ -1051,7 +1051,7 @@ export default function App() {
             <h1 className={heading}>{collection.title}</h1>
             {collection.catalog?.id === 'series' && <a className="py-3 font-semi text-sm font-semibold text-mova hover:underline" href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">Posters from TVmaze</a>}
           </div>
-          <MovieGrid movies={collection.catalog ? sectionMovies(collection.catalog, live) : collection.movies} open={open} />
+          <MovieGrid movies={collection.catalog ? sectionMovies(collection.catalog, live) : collection.movies} open={open} explore />
           {collection.catalog?.clues && liveControls}
         </div> :
         tab === 'home' ? <div className="@container animate-dissolve">
