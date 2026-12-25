@@ -42,6 +42,31 @@ jobs:
           pnpm exec cap add android
           pnpm exec cap sync android
 
+      - name: Hide status bar
+        run: |
+          cat > android/app/src/main/java/com/vivek69shukla/mova/MainActivity.java << 'EOF'
+          package com.vivek69shukla.mova;
+
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) {
+                      WindowInsetsControllerCompat bars =
+                          WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                      bars.setSystemBarsBehavior(
+                          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                      bars.hide(WindowInsetsCompat.Type.statusBars());
+                  }
+              }
+          }
+          EOF
+
       - name: Set MOVA app icon
         run: |
           ICON=$(find . -name app-icon.svg -not -path './node_modules/*' -not -path './android/*' -not -path './dist/*' | head -n 1)
