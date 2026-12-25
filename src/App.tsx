@@ -1165,7 +1165,7 @@ function SplashScreen() {
     <div aria-hidden="true" className="pointer-events-none absolute h-[min(65vh,30rem)] w-[min(80vw,26rem)] bg-[repeating-linear-gradient(90deg,transparent_0px,transparent_8px,#e21220_9px,#e21220_10px,transparent_11px,transparent_16px,#ad1438_17px,transparent_19px)] mask-[radial-gradient(ellipse_at_center,black,transparent_72%)] opacity-0 motion-safe:animate-splash-trails" />
     <svg aria-hidden="true" viewBox="0 0 108 34" className="relative h-auto w-[clamp(180px,58vw,320px)] overflow-visible text-mova drop-shadow-[0_10px_22px_#be15262b]">
       <g className="motion-safe:animate-splash-slide">
-        <image href={asset(icons.mark)} x="0" y="2" width="30" height="30" className="motion-safe:animate-splash-mark [transform-box:fill-box] [transform-origin:center]" />
+        <image href={asset(icons.mark)} x="1.4" y="2" width="30" height="30" className="motion-safe:animate-splash-mark [transform-box:fill-box] [transform-origin:center]" />
       </g>
       <path fill="currentColor" fillRule="evenodd" className="motion-safe:animate-splash-letters [transform-box:fill-box]"
         d="M41 5.5a11.5 11.5 0 1 0 0 23 11.5 11.5 0 0 0 0-23Zm0 4.6a6.9 6.9 0 1 1 0 13.8 6.9 6.9 0 0 1 0-13.8ZM54 6h5l6 15.7L71 6h5l-8.9 22h-4.2L54 6Zm32.5 0h5l8.8 22h-4.9l-1.8-4.7h-9.2L82.6 28h-4.9l8.8-22Zm-0.5 13h6l-3-8-3 8Z" />

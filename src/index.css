@@ -115,8 +115,8 @@
 }
 
 @keyframes splash-slide {
-  from { transform: translateX(39px); }
-  to { transform: translateX(2px); }
+  from { transform: translateX(37.6px); }
+  to { transform: translateX(0); }
 }
 
 @keyframes splash-letters {
