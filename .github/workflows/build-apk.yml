@@ -1,0 +1,53 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true   # posters and icons are stored in Git LFS
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: |
+          npm install -g pnpm@10
+          pnpm install
+
+      - name: Build web app
+        run: pnpm build
+
+      - name: Add Capacitor
+        run: |
+          pnpm add @capacitor/core@8 @capacitor/android@8
+          pnpm add -D @capacitor/cli@8
+          cat > capacitor.config.json << 'EOF'
+          {
+            "appId": "com.vivek69shukla.mova",
+            "appName": "MOVA",
+            "webDir": "dist"
+          }
+          EOF
+          pnpm exec cap add android
+          pnpm exec cap sync android
+
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MOVA-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
