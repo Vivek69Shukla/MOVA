@@ -1191,12 +1191,18 @@ export default function App() {
     setQuery('')
     go('explore')
   }
-  function addClue(raw: string) {
-    const value = raw.trim().replace(/\s+/g, ' ')
-    const key = tagKey(value)
-    if (!key) return
-    const label = tagLabel(value)
-    setClues(previous => previous.some(item => tagKey(item) === key) ? previous : [...previous, label])
+  function addClue(raw: string, refine = false) {
+    if (!tagKey(raw)) return
+    const values = refine ? [query, raw] : [raw]
+    setClues(previous => {
+      const next = [...previous]
+      for (const value of values) {
+        const label = tagLabel(value.trim().replace(/\s+/g, ' '))
+        const key = tagKey(label)
+        if (key && !next.some(item => tagKey(item) === key)) next.push(label)
+      }
+      return next
+    })
     setQuery('')
     tagInput.current?.focus({ preventScroll: true })
     setSearchOpen(false)
@@ -1212,7 +1218,7 @@ export default function App() {
   }
   const exploreMovies = useMemo(() => catalogWithArtwork(live, missingArtwork), [live, missingArtwork])
   const exploreIndex = useMemo(() => makeExploreIndex(tab === 'explore' ? exploreMovies : [], item => exploreCardSamples[item.id]?.overview), [tab, exploreMovies])
-  const appliedResults = searchEntries(exploreIndex.entries, clues)
+  const appliedResults = useMemo(() => searchEntries(exploreIndex.entries, clues), [exploreIndex, clues])
   const previewTag = tab === 'explore' && searchKey(query) ? query : undefined
   const resultEntries = previewTag ? searchEntries(appliedResults, [previewTag]) : appliedResults
   const results = resultEntries.map(entry => entry.movie)
@@ -1292,7 +1298,7 @@ export default function App() {
           <header className="mx-auto mb-6 max-w-xl space-y-1.5 text-center">
             <div className="mb-3 flex justify-end">{themeControl}</div>
             <h1 className={`${heading} text-mova sm:text-2xl dark:text-signal`}>What You’ve Remembered</h1>
-            <p className="text-sm text-copy">Add a word or phrase you remember to narrow the movies.</p>
+            <p className="text-sm text-copy">Search by title, actor, release date, or anything you remember from the plot.</p>
           </header>
           <form role="search" onSubmit={(event: FormEvent) => { event.preventDefault(); addClue(query) }}
             onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false) }}
@@ -1300,10 +1306,10 @@ export default function App() {
             className="mx-auto flex max-w-xl items-start gap-3">
             <div className="relative z-10 min-w-0 flex-1">
               <div className={`flex h-14 items-center gap-3 border border-[#eee] bg-[#f5f5f5] pl-3 pr-1.5 sm:pl-5 sm:pr-3 dark:border-edge dark:bg-panel ${searchOpen ? 'rounded-t-xl border-b-transparent dark:border-b-transparent' : 'rounded-xl pr-3 sm:pr-5'}`}>
-                <label htmlFor="movie-tag" onPointerDown={() => setSearchPointerFocus(true)} className="grid shrink-0 place-items-center"><Icon name="field" /><span className="sr-only">Movie tag</span></label>
+                <label htmlFor="movie-tag" onPointerDown={() => setSearchPointerFocus(true)} className="grid shrink-0 place-items-center"><Icon name="field" /><span className="sr-only">Search movies</span></label>
                 <input id="movie-tag" ref={tagInput} value={query} onFocus={() => setSearchOpen(true)} onClick={() => setSearchOpen(true)} onChange={event => { setQuery(event.target.value); setSearchOpen(true) }}
                   onPointerDown={() => setSearchPointerFocus(true)} onBlur={() => setSearchPointerFocus(false)}
-                  aria-controls={searchOpen ? 'movie-tag-suggestions' : undefined} maxLength={100} enterKeyHint="search" placeholder="e.g. ghost, space, or ghar"
+                  aria-controls={searchOpen ? 'movie-tag-suggestions' : undefined} maxLength={100} enterKeyHint="search" placeholder="e.g. haunted house or 2019"
                   className={`min-h-11 min-w-0 flex-1 rounded-md bg-transparent font-semi text-sm leading-5 font-semibold text-ink placeholder:text-[#646464] dark:placeholder:text-copy ${searchPointerFocus ? 'focus-visible:outline-hidden' : 'focus-visible:outline-neutral-600 dark:focus-visible:outline-signal'}`} />
                 {searchOpen && <button type="button" aria-label="Close search suggestions" onPointerDown={event => event.preventDefault()} onClick={dismissSearch} className="grid size-11 shrink-0 place-items-center rounded-xl hover:bg-neutral-200 dark:hover:bg-raised"><Icon name="searchClose" /></button>}
               </div>
@@ -1313,16 +1319,17 @@ export default function App() {
                   <span className="grid size-5 shrink-0 place-items-center"><Icon name="thinking" /></span>
                   <span>Did you mean <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => addClue(suggestions.correction!)} className="inline-flex min-h-11 items-center rounded-md text-mova hover:underline dark:text-signal">“{suggestions.correction}”</button> by this?</span>
                 </p>}
-                <p className="font-semi text-sm leading-5 font-semibold text-neutral-600 dark:text-copy">Select a tag</p>
+                <p className="font-semi text-sm leading-5 font-semibold text-neutral-600 dark:text-copy">Suggested tags</p>
                 <p role="status" className="sr-only">{suggestions.rows.length} related tags{suggestions.correction ? `; did you mean ${suggestions.correction}?` : ''}</p>
                 {suggestions.rows.length ? <ul aria-label="Related movie tags">
-                  {suggestions.rows.map(({ tag, count }) => <li key={tag}>
-                    <button type="button" aria-label={`${tag}, ${count} ${count === 1 ? 'movie' : 'movies'}`} onPointerDown={event => event.preventDefault()} onClick={() => addClue(tag)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 text-left transition-colors duration-300 ease-in hover:bg-neutral-200 active:bg-neutral-200 dark:hover:bg-raised dark:active:bg-raised">
+                  {suggestions.rows.map(({ tag, count, refine }, position) => <li key={tag}>
+                    {refine && !suggestions.rows[position - 1]?.refine && <p className="mt-1 border-t border-neutral-200 pt-2 font-semi text-sm font-semibold text-copy dark:border-edge">Related tags</p>}
+                    <button type="button" aria-label={`${tag}, ${count} ${count === 1 ? 'movie' : 'movies'}`} onPointerDown={event => event.preventDefault()} onClick={() => addClue(tag, refine)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 text-left transition-colors duration-300 ease-in hover:bg-neutral-200 active:bg-neutral-200 dark:hover:bg-raised dark:active:bg-raised">
                       <span className="min-w-0 wrap-anywhere py-1 font-semi text-sm leading-5 font-semibold text-ink">{tag}</span>
                       <span className="shrink-0 text-sm leading-[18px] tracking-[.02em] text-mova dark:text-signal">{count}</span>
                     </button>
                   </li>)}
-                </ul> : <p className="py-2 text-sm text-copy">No related tags in the loaded movies.</p>}
+                </ul> : !suggestions.correction && <p className="py-2 text-sm text-copy">{loading && !exploreMovies.length ? 'Loading tags…' : 'No related tags in the loaded movies.'}</p>}
               </div>}
             </div>
             <button type="button" onClick={launchAssistant} aria-label="Open movie assistant" className="grid size-14 shrink-0 place-items-center rounded-2xl border border-mova bg-[#fceced] focus-visible:outline-neutral-600 dark:bg-[#38191e] dark:focus-visible:outline-signal"><Icon name="spark" /></button>
@@ -1335,8 +1342,9 @@ export default function App() {
             <h2 className={heading}>{hasFilter ? 'Matching movies' : 'All movies'}</h2>
             {(!loading || results.length > 0) && <p className="text-sm text-copy" role="status">{results.length} {hasFilter ? (results.length === 1 ? 'match' : 'matches') : (results.length === 1 ? 'movie' : 'movies')}</p>}
           </div>
+          {!hasFilter && !!exploreIndex.tags.size && <p className="mb-4 text-sm text-copy">{exploreIndex.tags.size.toLocaleString()} searchable tags in this catalog</p>}
           {liveControls && <div className="mb-4">{liveControls}</div>}
-          <div key={[...clues, previewTag].join('|')} className="animate-dissolve">
+          <div key={[...clues, searchKey(query)].join('|')}>
             {results.length ? <CatalogGrid movies={results} open={open} onMissing={removeMissingArtwork} /> : loading ? <CatalogSkeleton /> : <div className="rounded-xl bg-[#f5f5f5] p-6 text-center dark:bg-panel">
               <h3 className={heading}>{hasFilter ? 'No matches in the movies loaded so far' : 'No catalog movies available'}</h3>
               <p className="mt-2 text-sm text-copy">{hasFilter ? 'Try a different word or remove a tag.' : 'Check back when JSON Fakery is available.'}</p>
