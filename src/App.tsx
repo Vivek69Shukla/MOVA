@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { makeExploreIndex, searchEntries, searchKey, suggestExploreTags, tagKey, tagLabel } from './exploreSearch'
+import { useSmartAnswer, useMeaningSearch } from './semanticSearch'
 
 const asset = (file: string) => `/assets/${file}`
 const normalize = (text: string) => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
@@ -727,13 +728,6 @@ function runtimeMinutes(movie: Movie) {
 function assistantMatch(movies: Movie[], prompt: string, context = ''): AssistantAnswer {
   const query = normalize(prompt).replace(/\bsci fi\b/g, 'scifi')
   const source = uniqueMovies(movies)
-  if (query.includes('govinda') && query.includes('madhuri') && query.includes('comedy')) {
-    return {
-      title: 'A comedy with Govinda & Madhuri', note: 'An action-comedy with a Madhuri cameo, plus an action drama starring both.',
-      closest: exampleMatches.slice(0, 2),
-      extras: [{ title: 'Govinda only', items: exampleMatches.slice(2, 4) }, { title: 'Madhuri Dixit only', items: exampleMatches.slice(4) }],
-    }
-  }
   const matchLimit = query.match(/\b(?:under|less than|max(?:imum)?) (\d+)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/)
   const maxRuntime = matchLimit ? Number(matchLimit[1]) * (matchLimit[2].startsWith('h') ? 60 : 1) : null
   const eligible = maxRuntime === null ? source : source.filter(movie => (runtimeMinutes(movie) ?? Infinity) < maxRuntime)
@@ -834,7 +828,8 @@ function MovieAssistant({ movies, historyItems, onSearch, close, open, onMissing
   const transcript = useRef('')
   const composer = useRef<HTMLTextAreaElement>(null)
   const stageHeading = useRef<HTMLHeadingElement>(null)
-  const answer = submitted ? assistantMatch(movies, submitted, context) : null
+  const pool = uniqueMovies([...movies, ...catalogMovies])
+  const answer = useSmartAnswer(submitted ? assistantMatch(pool, submitted, context) : null, pool, submitted)
   const terms = normalize(draft)
   const historyRows = historyItems.some(item => normalize(item.prompt) === normalize(exampleQuery)) ? historyItems : [...historyItems, exampleHistory]
   useEffect(() => () => {
@@ -1221,7 +1216,8 @@ export default function App() {
   const appliedResults = useMemo(() => searchEntries(exploreIndex.entries, clues), [exploreIndex, clues])
   const previewTag = tab === 'explore' && searchKey(query) ? query : undefined
   const resultEntries = previewTag ? searchEntries(appliedResults, [previewTag]) : appliedResults
-  const results = resultEntries.map(entry => entry.movie)
+  const meaning = useMeaningSearch(exploreMovies, tab === 'explore' ? [...clues, previewTag].filter(Boolean).join(' ') : '')
+  const results = uniqueMovies([...resultEntries.map(entry => entry.movie), ...meaning])
   const hasFilter = clues.length > 0 || !!previewTag
   const suggestions = searchOpen && tab === 'explore' && !movie ? suggestExploreTags(exploreIndex, appliedResults, resultEntries, clues, query) : null
   function dismissSearch() {
